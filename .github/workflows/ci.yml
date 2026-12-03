@@ -17,10 +17,11 @@ jobs:
     name: Shared accessibility contracts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - run: npm --prefix ui test
 
   frontend:
@@ -40,8 +41,8 @@ jobs:
       run:
         working-directory: ${{ matrix.directory }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -94,8 +95,8 @@ jobs:
       DATABASE_URL: postgresql+psycopg2://postgres:postgres@127.0.0.1:5432/npl_ci
       SECRET_KEY: ci-only-secret-that-is-never-used-in-production
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.9"
           enable-cache: true
