@@ -16,7 +16,7 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check public, admin, and API services
         env:
           PUBLIC_URL: ${{ vars.NPL_PUBLIC_URL || 'https://npl.co.zw' }}
