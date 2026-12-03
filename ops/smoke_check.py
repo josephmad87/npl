@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
@@ -162,13 +163,21 @@ def main() -> None:
     if not checks:
         raise SystemExit("Provide at least one site or API URL to check.")
 
+    failed = False
     for check in checks:
-        run_check(
-            check,
-            attempts=max(1, args.attempts),
-            timeout=max(1, args.timeout),
-            retry_delay=max(0, args.retry_delay),
-        )
+        try:
+            run_check(
+                check,
+                attempts=max(1, args.attempts),
+                timeout=max(1, args.timeout),
+                retry_delay=max(0, args.retry_delay),
+            )
+        except RuntimeError as error:
+            print(error, file=sys.stderr)
+            failed = True
+
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
