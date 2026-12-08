@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
@@ -433,6 +435,36 @@ def test_admin_can_update_merchandise_with_variants() -> None:
             assert variant is not None
             assert variant.label == "Medium shirt"
             assert variant.stock_quantity == 8
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        engine.dispose()
+
+
+@pytest.mark.parametrize("phone_fields", [{}, {"phone": None}, {"phone": ""}, {"phone": "   "}])
+def test_supporter_can_register_and_sign_in_without_a_phone(phone_fields) -> None:
+    clear_rate_limits()
+    client, _, engine = _client_and_session()
+    credentials = {"email": "optional@example.com", "password": "a-strong-fan-password"}
+    try:
+        registration = client.post(
+            "/api/v1/supporters/auth/register",
+            json={
+                **credentials,
+                **phone_fields,
+                "display_name": "NPL Fan",
+                "accept_terms": True,
+                "accept_privacy": True,
+                "policy_version": "2026-09",
+            },
+        )
+        assert registration.status_code == 201
+        login = client.post("/api/v1/supporters/auth/login", json=credentials)
+        assert login.status_code == 200
+        profile = client.get(
+            "/api/v1/supporters/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"}
+        )
+        assert profile.status_code == 200
+        assert profile.json()["phone"] is None
     finally:
         app.dependency_overrides.pop(get_db, None)
         engine.dispose()
