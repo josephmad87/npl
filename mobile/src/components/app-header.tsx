@@ -2,11 +2,13 @@ import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { colors } from '../theme'
+import { useArchiveMode } from '../lib/archive-mode'
 import { SiteLink } from './app-link'
 
 /** Shared by the tab navigator so league identity stays visible on every tab. */
 export function AppHeader() {
   const insets = useSafeAreaInsets()
+  const archive = useArchiveMode()
   return <View style={[s.shell, { paddingTop: insets.top }]}>
     <View style={s.row}>
       <Pressable accessibilityRole="button" accessibilityLabel="NPL Zimbabwe home" onPress={() => router.navigate('/home')} style={({ pressed }) => [s.brand, pressed && s.pressed]}>
@@ -22,6 +24,7 @@ export function AppHeader() {
         <View style={s.personHead} /><View style={s.personBody} />
       </Pressable>
     </View>
+    {archive.mode === 'archive' ? <Text style={{ backgroundColor: '#511524', color: 'white', textAlign: 'center', padding: 8 }}>NPL archive · {archive.capturedAt?.slice(0, 10) || ''} · Scores are not live</Text> : null}
   </View>
 }
 const s = StyleSheet.create({
