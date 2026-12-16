@@ -16,6 +16,7 @@ import { ScorecardGalleryLink } from './gallery-screen'
 import type { MatchDetail, LiveMatch, MatchBall } from '../lib/match-data'
 import { useLiveMatch } from '../lib/match-data'
 import { usePublic } from '../lib/public-resource'
+import { useArchiveMode } from '../lib/archive-mode'
 import { loadClubs, type Club, type Player } from '../lib/team-data'
 import { supporterPublicRequest, useSupporterIdentity } from '../lib/supporter-account'
 import { useTeamResource } from '../lib/use-team-resource'
@@ -146,6 +147,7 @@ type SquadEntry = {
 type Squad = { teams: { team_id: number; players: SquadEntry[] }[] }
 
 function MatchOverview({ match, clubs }: { match: MatchDetail; clubs: Club[] }) {
+  const archive = useArchiveMode().mode === 'archive'
   const [showLineups, setShowLineups] = useState(false)
   const [showVote, setShowVote] = useState(false)
   const squad = usePublic<Squad>(showLineups ? '/matches/' + match.id + '/squads' : null)
@@ -165,7 +167,7 @@ function MatchOverview({ match, clubs }: { match: MatchDetail; clubs: Club[] }) 
       <MenuRow title="Playing XIs and squads" onPress={() => setShowLineups(value => !value)} />
       <View style={ui.divider} />
       <ScorecardGalleryLink id={match.id} />
-      {match.status === 'completed' ? <><View style={ui.divider} /><MenuRow title="Fan player of the match" onPress={() => setShowVote(value => !value)} /></> : null}
+      {!archive && match.status === 'completed' ? <><View style={ui.divider} /><MenuRow title="Fan player of the match" onPress={() => setShowVote(value => !value)} /></> : null}
     </View>
     {showLineups ? <>
       <LoadState loading={(squad.loading && !squad.data) || (players.loading && !players.data)}
@@ -182,8 +184,8 @@ function MatchOverview({ match, clubs }: { match: MatchDetail; clubs: Club[] }) 
         })}
       </View>)}
     </> : null}
-    {showVote ? <FanVote key={'vote-' + identity} id={match.id} signedIn={identity !== null} /> : null}
-    {match.stream_available ? <MatchBroadcast key={'broadcast-' + identity} id={match.id} signedIn={identity !== null} /> : null}
+    {!archive && showVote ? <FanVote key={'vote-' + identity} id={match.id} signedIn={identity !== null} /> : null}
+    {!archive && match.stream_available ? <MatchBroadcast key={'broadcast-' + identity} id={match.id} signedIn={identity !== null} /> : null}
     <SiteLink path="/scorecard-corrections" style={ui.link}>Report a scorecard correction</SiteLink>
   </>
 }
