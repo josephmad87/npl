@@ -1,4 +1,5 @@
 import { API } from './feed'
+import { archiveAwareRequest, archiveMediaUrl } from './archive-mode'
 export type Division = 'mens' | 'women' | 'youth'
 export type Club = { id: number; name: string; slug: string; category: string; short_name?: string | null; logo_url?: string | null; home_ground?: string | null; home_ground_name?: string | null; home_ground_location?: string | null; captain?: string | null; coach?: string | null; description?: string | null }
 export type Player = { id: number; full_name: string; slug: string; profile_photo_url?: string | null; role?: string | null }
@@ -10,12 +11,10 @@ export function filterClubs(clubs: Club[], division: string, search: string) {
 }
 export function mediaUrl(value?: string | null) {
   if (!value) return undefined
-  try { const url = new URL(value, new URL(API).origin); return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined } catch { return undefined }
+  try { const url = new URL(value.startsWith('/archive/') ? archiveMediaUrl(value) : value, new URL(API).origin); return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined } catch { return undefined }
 }
 export async function teamRequest<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`${API}${path}`, { signal })
-  if (!response.ok) throw new Error(response.status === 404 ? 'This content is no longer available.' : 'Could not connect to NPL. Please try again.')
-  return response.json() as Promise<T>
+  return archiveAwareRequest<T>(path, signal)
 }
 export async function allPages<T>(path: string, signal: AbortSignal): Promise<T[]> {
   const result: T[] = []

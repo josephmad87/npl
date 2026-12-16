@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { isArchiveMode, refreshArchiveMode, useArchiveMode } from './archive-mode'
 
 type Snapshot = { data?: unknown; checkedAt?: number; error?: string; loading: boolean }
 type Entry = { snapshot: Snapshot; listeners: Set<() => void>; pending?: Promise<void>; hydrated?: boolean }
@@ -35,9 +36,11 @@ function hydrate(entry: Entry, key: string) {
   }).catch(() => undefined)
 }
 
-export function useTeamResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, {
+export function useTeamResource<T>(resourceKey: string | null, load: (signal: AbortSignal) => Promise<T>, {
   maxAge = 60_000, poll, persist = true,
 }: Options = {}) {
+  const mode = useArchiveMode().mode
+  const key = resourceKey === null ? null : mode + ':' + resourceKey
   const subscribe = useCallback((listener: () => void) => {
     if (key === null) return () => undefined
     const entry = readEntry(key)
@@ -82,11 +85,13 @@ export function useTeamResource<T>(key: string | null, load: (signal: AbortSigna
     }
     refreshIfStale()
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refreshIfStale() })
+    const modeTimer = setInterval(() => { if (AppState.currentState === 'active') void refreshArchiveMode().then(() => { if (!isArchiveMode()) refreshIfStale() }).catch(() => undefined) }, 60_000)
     const timer = poll ? setInterval(() => {
-      if (AppState.currentState === 'active') refreshIfStale()
+      if (AppState.currentState === 'active' && !isArchiveMode()) refreshIfStale()
     }, poll) : undefined
     return () => {
       subscription.remove()
+      clearInterval(modeTimer)
       if (timer) clearInterval(timer)
     }
   }, [key, maxAge, persist, poll, refresh]))
