@@ -2,14 +2,16 @@
   "expo": {
     "name": "NPL Zimbabwe",
     "slug": "npl-mobile",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/npl-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "zw.co.npl.mobile",
-      "associatedDomains": ["applinks:npl.co.zw"],
+      "associatedDomains": [
+        "applinks:npl.co.zw"
+      ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -25,11 +27,23 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "npl.co.zw", "pathPrefix": "/matches/" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "npl.co.zw",
+              "pathPrefix": "/matches/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
-      "blockedPermissions": ["android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"]
+      "blockedPermissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
+      ]
     },
     "web": {
       "favicon": "./assets/npl-icon.png"
@@ -42,7 +56,13 @@
       "expo-secure-store",
       "expo-image",
       "expo-video",
-      ["expo-notifications", { "defaultChannel": "match-alerts", "color": "#551725" }]
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "match-alerts",
+          "color": "#551725"
+        }
+      ]
     ],
     "extra": {
       "router": {

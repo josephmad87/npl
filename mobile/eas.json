@@ -20,7 +20,21 @@
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
+      },
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
       }
+    },
+    "ios-sdk27": {
+      "extends": "production",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
+    },
+    "ios-device-check": {
+      "extends": "production",
+      "distribution": "internal",
+      "autoIncrement": false
     }
   },
   "submit": {
