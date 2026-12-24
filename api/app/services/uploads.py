@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from io import BytesIO
-from urllib import error as urlerror
-from urllib import request as urlrequest
+from http.client import HTTPException as ProtocolError
+from urllib.parse import quote
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,6 +12,7 @@ from fastapi import HTTPException, UploadFile, status
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import Settings
+from app.services.outbound import post_service
 
 ALLOWED_KINDS = frozenset({
     "leagues",
@@ -70,38 +71,33 @@ def _upload_to_supabase(
     base = (settings.supabase_url or "").strip().rstrip("/")
     bucket = (settings.supabase_storage_bucket or "").strip()
     token = (settings.supabase_service_role_key or "").strip()
-    endpoint = f"{base}/storage/v1/object/{bucket}/{object_key}"
-    req = urlrequest.Request(
-        endpoint,
-        data=raw,
-        method="POST",
-        headers={
-            "apikey": token,
-            "Authorization": f"Bearer {token}",
-            "Content-Type": content_type or "application/octet-stream",
-            "x-upsert": "false",
-        },
-    )
+    endpoint = f"{base}/storage/v1/object/{quote(bucket, safe='')}/{quote(object_key, safe='/')}"
     try:
-        with urlrequest.urlopen(req):
-            return
-    except urlerror.HTTPError as exc:
+        result = post_service(
+            endpoint,
+            data=raw,
+            headers={
+                "apikey": token,
+                "Authorization": f"Bearer {token}",
+                "Content-Type": content_type or "application/octet-stream",
+                "x-upsert": "false",
+            },
+            timeout=20,
+        )
+    except (ValueError, OSError, ProtocolError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "storage_error", "message": "Could not reach Supabase Storage"},
+        ) from exc
+    if not 200 <= result < 300:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={
                 "code": "storage_error",
                 "message": "Failed to upload file to Supabase Storage",
-                "provider_status": exc.code,
+                "provider_status": result,
             },
-        ) from exc
-    except urlerror.URLError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail={
-                "code": "storage_error",
-                "message": f"Could not reach Supabase Storage: {exc.reason}",
-            },
-        ) from exc
+        )
 
 
 def _detect_image(raw: bytes) -> tuple[str, str] | None:

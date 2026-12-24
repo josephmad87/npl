@@ -93,7 +93,7 @@ class Settings(BaseSettings):
             errors.append("DATABASE_URL must point to a dedicated deployed database")
 
         origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
-        if not origins or "*" in origins:
+        if not origins or any("*" in origin or origin.lower() == "null" for origin in origins):
             errors.append("CORS_ORIGINS must explicitly list the deployed browser origins")
         if self.app_environment == "production" and any(not origin.startswith("https://") for origin in origins):
             errors.append("Production CORS_ORIGINS must use HTTPS")

@@ -530,3 +530,29 @@ test('managed information pages are rendered with editable public content', asyn
   assert.match(html, /Report a concern/)
   assert.match(html, /"dateModified":"2026-09-01T11:00:00Z"/)
 })
+
+test('preview requests use the approved public API without following redirects', async (context) => {
+  const { publicApiUrl } = await import('../netlify/edge-functions/link-preview.js')
+  const originalNetlify = globalThis.Netlify
+  const originalFetch = globalThis.fetch
+  context.after(() => {
+    globalThis.Netlify = originalNetlify
+    globalThis.fetch = originalFetch
+  })
+  globalThis.Netlify = { env: { get: (key) => key === 'VITE_API_BASE_URL' ? 'https://other.example/api/v1' : '' } }
+  assert.throws(() => publicApiUrl('/public/news'))
+  globalThis.Netlify = { env: { get: (key) => key === 'VITE_API_BASE_URL' ? 'https://npl-dbd64439b135.herokuapp.com/api/v1' : '' } }
+  assert.throws(() => publicApiUrl('/admin'))
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, options])
+    return new Response(null, {status: 404})
+  }
+  await handler(new Request('https://npl.co.zw/news/missing-story'), htmlContext())
+  assert.ok(calls.length > 0)
+  for (const [url, options] of calls) {
+    assert.ok(url.startsWith('https://npl-dbd64439b135.herokuapp.com/api/v1/public/'))
+    assert.equal(options.redirect, 'error')
+    assert.ok(options.signal)
+  }
+})

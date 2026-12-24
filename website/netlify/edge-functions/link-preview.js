@@ -215,9 +215,30 @@ function optimisedShareImage(raw, requestUrl) {
   return transformed.toString()
 }
 
+// Keep all preview and sitemap lookups on the configured NPL public API.
+// New deployment hosts must also be listed in the frontend CSP.
+const API_ORIGINS = new Set([
+  'https://npl-dbd64439b135.herokuapp.com',
+  'https://admin.npl.co.zw',
+  'https://api.npl.co.zw',
+])
+
+export function publicApiUrl(path) {
+  const base = new URL(apiBaseUrl())
+  const target = new URL(apiBaseUrl() + path)
+  if (!API_ORIGINS.has(base.origin) || base.pathname !== '/api/v1' ||
+      base.username || base.password || base.search || base.hash ||
+      target.origin !== base.origin || !target.pathname.startsWith('/api/v1/public/')) {
+    throw new Error('Unexpected NPL API destination')
+  }
+  return target.href
+}
+
 async function fetchApi(path) {
   try {
-    const response = await fetch(`${apiBaseUrl()}${path}`, {
+    const response = await fetch(publicApiUrl(path), {
+      redirect: 'error',
+      signal: AbortSignal.timeout(6000),
       headers: {
         accept: 'application/json',
       },
@@ -235,7 +256,9 @@ async function fetchApi(path) {
 
 async function fetchApiResource(path) {
   try {
-    const response = await fetch(`${apiBaseUrl()}${path}`, {
+    const response = await fetch(publicApiUrl(path), {
+      redirect: 'error',
+      signal: AbortSignal.timeout(6000),
       headers: {
         accept: 'application/json',
       },

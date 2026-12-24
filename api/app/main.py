@@ -27,18 +27,39 @@ app = FastAPI(
     redoc_url=None if settings.app_environment == "production" else f"{settings.api_v1_prefix}/redoc",
 )
 
-_cors = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+def cors_policy(environment: str, origins: str) -> dict:
+    # The clients explicitly send bearer tokens. No ambient cookies are needed.
+    return {
+        "allow_origins": [o.strip().rstrip("/") for o in origins.split(",") if o.strip() and "*" not in o],
+        "allow_origin_regex": (
+            r"^https://[a-z0-9-]+--npl-(website|admin)\.netlify\.app$"
+            if environment in {"test", "ci", "development"} else None
+        ),
+        "allow_credentials": False,
+        "expose_headers": ["Retry-After"],
+    }
+
+
 
 @app.middleware("http")
-async def security_headers(request: Request, call_next):
+async def request_limits(request: Request, call_next):
     try:
+        path = request.url.path.rstrip("/")
+        prefix = settings.api_v1_prefix
+        if path.startswith(prefix + "/"):
+            if request.method in {"GET", "HEAD"}:
+                check_rate_limit(request, scope="api-read", limit=1200, window_seconds=60)
+            else:
+                check_rate_limit(request, scope="api-write", limit=300, window_seconds=60)
+            if "ai" in path[len(prefix):].lower().split("/"):
+                check_rate_limit(request, scope="ai", limit=10, window_seconds=60)
         if request.method == "POST":
-            path = request.url.path
-            prefix = settings.api_v1_prefix
             if path == f"{prefix}/auth/login":
                 check_rate_limit(request, scope="auth-login", limit=20, window_seconds=15 * 60)
             elif path == f"{prefix}/auth/refresh":
                 check_rate_limit(request, scope="auth-refresh", limit=120, window_seconds=15 * 60)
+            elif path == f"{prefix}/supporters/auth/refresh":
+                check_rate_limit(request, scope="supporter-refresh", limit=120, window_seconds=15 * 60)
             elif path == f"{prefix}/public/contact":
                 check_rate_limit(request, scope="contact-form", limit=5, window_seconds=60 * 60)
             elif path == f"{prefix}/public/merchandise/orders":
@@ -58,14 +79,23 @@ async def security_headers(request: Request, call_next):
             content={"detail": exc.detail},
             headers=exc.headers,
         )
+    return response
+
+
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    if settings.app_environment == "production" or request.url.path not in {app.docs_url, app.redoc_url}:
+        response.headers["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     if request.url.path.startswith(f"{settings.api_v1_prefix}/media/"):
         response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
         response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
-        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     if request.url.path.startswith(f"{settings.api_v1_prefix}/auth") or request.url.path.startswith(
         f"{settings.api_v1_prefix}/supporters"
     ):
@@ -99,13 +129,10 @@ async def security_headers(request: Request, call_next):
 # Compress larger API responses before sending them over slower connections.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-# Add CORS last so it remains the outer middleware and includes CORS headers
-# on early rate-limit and security responses too.
+# CORS wraps rate limits so allowed clients can read Retry-After.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(_cors),
-    allow_origin_regex=r"^https://[a-z0-9-]+--npl-(website|admin)\.netlify\.app$",
-    allow_credentials=True,
+    **cors_policy(settings.app_environment, settings.cors_origins),
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=[
         "Accept",
@@ -116,6 +143,8 @@ app.add_middleware(
     ],
 )
 
+# Include CORS preflights and early rate-limit responses in the header policy.
+app.middleware("http")(security_headers)
 app.include_router(api_router, prefix=settings.api_v1_prefix)
 
 _media_root = Path(settings.media_root)
