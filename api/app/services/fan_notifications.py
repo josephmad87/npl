@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from http.client import HTTPException as ProtocolError
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import Settings
+from app.services.outbound import post_service
 from app.models.match import Match
 from app.models.supporter import FanNotification, FanPushDevice, SupporterAccount, SupporterTeamFollow
 
@@ -199,23 +199,17 @@ def dispatch_fan_notifications(
         headers = {"Content-Type": "application/json"}
         if settings.fan_push_gateway_token:
             headers["Authorization"] = f"Bearer {settings.fan_push_gateway_token}"
-        request = Request(
-            settings.fan_push_gateway_url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
         notification.attempts += 1
         try:
-            with urlopen(request, timeout=10) as response:  # noqa: S310 - URL is deploy-time configuration
-                if response.status < 200 or response.status >= 300:
-                    raise RuntimeError(f"Push gateway returned HTTP {response.status}")
+            result = post_service(settings.fan_push_gateway_url, data=json.dumps(payload).encode(), headers=headers)
+            if not 200 <= result < 300:
+                raise RuntimeError(f"Push gateway returned HTTP {result}")
             notification.status = "sent"
             notification.sent_at = current
             notification.last_error = None
             sent += 1
-        except (HTTPError, URLError, TimeoutError, RuntimeError) as exc:
-            notification.last_error = str(exc)[:2000]
+        except (OSError, ValueError, ProtocolError, RuntimeError) as exc:
+            notification.last_error = f"Push delivery failed ({type(exc).__name__})"
             if notification.attempts >= 5:
                 notification.status = "failed"
             failed += 1
