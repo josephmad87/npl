@@ -5,6 +5,8 @@ import { allPages, clubPath, loadClubs, loadSeasonDirectory, seasonsForClub, tea
 import type { Fixture } from '../lib/feed'
 import { useTeamResource } from '../lib/use-team-resource'
 import { ResourceState, TeamEmblem } from './team-ui'
+import { NativeTable } from './native-table'
+import { ui } from './native-ui'
 import { MatchCard } from './match-card'
 import { colors } from '../theme'
 function useRecords(club: Club) {
@@ -19,8 +21,8 @@ export function TeamSquad({ club }: { club: Club }) {
   return <View style={s.section}><Text accessibilityRole="header" style={s.heading}>Squad</Text>
     <Text style={s.caption}>{season ? `Season squad · ${season.league_name}` : 'Current club player profiles'}</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.choices}>
-      <Pressable accessibilityRole="button" accessibilityState={{ selected: !season }} onPress={() => setChosen(null)} style={[s.choice, !season && s.chosen]}><Text style={s.choiceText}>Current players</Text></Pressable>
-      {seasons.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: season?.id === item.id }} onPress={() => setChosen(item.id)} style={[s.choice, season?.id === item.id && s.chosen]}><Text style={s.choiceText}>{item.name}</Text></Pressable>)}
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: !season }} onPress={() => setChosen(null)} style={[ui.filter, !season && ui.currentFilter]}><Text style={s.choiceText}>Current players</Text></Pressable>
+      {seasons.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: season?.id === item.id }} onPress={() => setChosen(item.id)} style={[ui.filter, season?.id === item.id && ui.currentFilter]}><Text style={s.choiceText}>{item.name}</Text></Pressable>)}
     </ScrollView>
     {directory.error ? <ResourceState error="Season options could not be refreshed. Current players are still available." retry={() => void directory.refresh()} /> : directory.loading && !directory.data ? <Text style={s.caption}>Loading season options…</Text> : null}
     <Roster key={season?.id || 'current'} club={club} season={season?.id} />
@@ -57,6 +59,31 @@ export function TeamMatches({ club }: { club: Club }) {
 }
 export function TeamStats({ club }: { club: Club }) {
   const records = useRecords(club)
-  return <View style={s.section}><Text accessibilityRole="header" style={s.heading}>Season records</Text><Text style={s.caption}>Official completed-match records, grouped by season.</Text><ResourceState loading={records.loading && !records.data} error={records.error} empty={records.data?.length === 0 ? 'Season statistics are not yet available for this team.' : undefined} retry={() => void records.refresh()} />{records.data?.map(record => <View style={s.record} key={record.season_id}><Text style={s.name}>{record.season_name}</Text><Text style={s.caption}>{record.league_name}</Text><View style={s.numbers}>{[['Played', record.played], ['Wins', record.wins], ['Losses', record.losses], ['No result', record.no_result]].map(([label, value]) => <View key={label} style={s.stat}><Text style={s.number}>{value}</Text><Text style={s.statLabel}>{label}</Text></View>)}</View></View>)}</View>
+  return <View style={s.section}>
+    <Text accessibilityRole="header" style={s.heading}>Season records</Text>
+    <Text style={s.caption}>Official completed-match records, grouped by season.</Text>
+    <ResourceState loading={records.loading && !records.data} error={records.error}
+      empty={records.data?.length === 0 ? 'Season statistics are not yet available for this team.' : undefined}
+      retry={() => void records.refresh()} />
+    {records.data?.length ? <>
+      <NativeTable columns={['Season', 'P', 'W', 'L', 'NR']} rows={records.data.map(record => ({
+        id: record.season_id, detail: record.league_name,
+        cells: [record.season_name, ...[record.played, record.wins, record.losses, record.no_result].map(String)],
+      }))} />
+      <Text style={s.caption}>P Played · W Wins · L Losses · NR No result</Text>
+    </> : null}
+  </View>
 }
-const s = StyleSheet.create({ section: { gap: 14 }, heading: { color: colors.ink, fontSize: 21, fontWeight: '700' }, caption: { color: colors.muted, fontSize: 13, lineHeight: 20 }, season: { color: colors.brand, fontSize: 13, fontWeight: '700' }, choices: { gap: 8 }, choice: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 12, minHeight: 44, justifyContent: 'center' }, chosen: { backgroundColor: '#fee9df', borderColor: colors.brand }, choiceText: { color: colors.ink, fontSize: 12 }, player: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 10, padding: 14, borderWidth: 1, borderColor: colors.line }, playerText: { flex: 1, gap: 4 }, name: { color: colors.ink, fontSize: 15, fontWeight: '700', lineHeight: 22 }, arrow: { color: colors.brand, fontSize: 24 }, record: { padding: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 12, gap: 8 }, numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingTop: 10 }, stat: { minWidth: 50, gap: 4 }, number: { color: colors.ink, fontSize: 24, fontWeight: '800' }, statLabel: { color: colors.muted, fontSize: 11 } })
+
+const s = StyleSheet.create({
+  section: { gap: 14 },
+  heading: { color: colors.ink, fontSize: 21, fontWeight: '700' },
+  caption: { color: colors.muted, fontSize: 13, lineHeight: 20 },
+  season: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  choices: { gap: 8 },
+  choiceText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  player: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  playerText: { flex: 1, gap: 4 },
+  name: { color: colors.ink, fontSize: 15, fontWeight: '700', lineHeight: 22 },
+  arrow: { color: colors.accent, fontSize: 24 },
+})

@@ -3,22 +3,22 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { colors } from '../theme'
 
 const sections = [
-  { title: 'Men’s competitions', path: '/mens/seasons' },
-  { title: 'Women’s competitions', path: '/women/seasons' },
-  { title: 'Youth competitions', path: '/youth/seasons' },
+  { label: 'Men', title: 'Men’s competitions', path: '/mens/seasons' },
+  { label: 'Women', title: 'Women’s competitions', path: '/women/seasons' },
+  { label: 'Youth', title: 'Youth competitions', path: '/youth/seasons' },
 ]
 
 export function CompetitionLinks({ highlighted = false }: { highlighted?: boolean }) {
-  return <View style={[styles.section, highlighted && styles.highlighted]}>
+  return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.heading}>Standings & stats</Text>
     <Text style={styles.description}>{highlighted ? 'Full tables and player leaders' : 'Choose a competition and season to see the full points table, player stats, fixtures and results.'}</Text>
-    {highlighted ? <View style={styles.chips}>
-      {sections.map(({ title, path }, index) => <Link key={path} href={{ pathname: '/page', params: { path, title } }} asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel={title} style={StyleSheet.flatten([styles.chip, index === 0 && styles.primaryChip])}>
-          <Text style={[styles.chipText, index === 0 && styles.primaryChipText]}>{['Men', 'Women', 'Youth'][index]}</Text>
+    {highlighted ? <View style={styles.links}>
+      {sections.map(({ title, path, label }) => <Link key={path} href={{ pathname: '/page', params: { path, title } }} asChild>
+        <Pressable accessibilityRole="link" accessibilityLabel={title} style={styles.shortLink}>
+          <Text style={styles.linkText}>{label} ›</Text>
         </Pressable>
       </Link>)}
-    </View> : <View style={styles.list}>
+    </View> : <View>
       {sections.map(({ title, path }) => <Link
         key={path}
         href={{ pathname: '/page', params: { path, title } }}
@@ -29,15 +29,11 @@ export function CompetitionLinks({ highlighted = false }: { highlighted?: boolea
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: colors.surface, paddingHorizontal: 13, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
-  primaryChip: { backgroundColor: colors.maroon },
-  chipText: { color: colors.ink, fontWeight: '800' },
-  primaryChipText: { color: colors.surface },
-  section: { gap: 10 },
-  highlighted: { backgroundColor: colors.brandTint, borderRadius: 16, padding: 16 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
+  shortLink: { minHeight: 48, minWidth: 48, justifyContent: 'center' },
+  linkText: { color: colors.accent, fontWeight: '700', fontSize: 16 },
+  section: { gap: 4, paddingTop: 6, borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth },
   heading: { color: colors.ink, fontSize: 22, fontWeight: '700' },
   description: { color: colors.muted, fontSize: 14, lineHeight: 21 },
-  list: { borderRadius: 12, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', backgroundColor: colors.surface },
-  link: { color: colors.brand, fontSize: 16, fontWeight: '700', paddingHorizontal: 16, paddingVertical: 15 },
+  link: { color: colors.accent, fontSize: 16, fontWeight: '700', paddingVertical: 15, minHeight: 48 },
 })

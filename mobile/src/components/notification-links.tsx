@@ -1,3 +1,4 @@
+import { useArchiveMode } from '../lib/archive-mode'
 import { useEffect } from 'react'
 import { router, useRootNavigationState } from 'expo-router'
 import type { NotificationResponse } from 'expo-notifications'
@@ -6,7 +7,8 @@ import { loadNotifications, supportsPhoneAlerts } from '../lib/club-alerts'
 import { supporterRequest } from '../lib/supporter-account'
 
 export function NotificationLinks() {
-  const ready = Boolean(useRootNavigationState()?.key)
+  const archive = useArchiveMode().mode === 'archive'
+  const ready = Boolean(useRootNavigationState()?.key) && !archive
   useEffect(() => {
     if (!ready || !supportsPhoneAlerts) return
     let mounted = true

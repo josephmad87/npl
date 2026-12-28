@@ -1,10 +1,11 @@
 import { useMemo, type ReactNode } from 'react'
 import { DomUtils, parseDocument } from 'htmlparser2'
-import { Linking, StyleSheet, Text, View } from 'react-native'
+import { Alert, Linking, StyleSheet, Text, View } from 'react-native'
 import { SiteLink } from './app-link'
 import { NativeTable } from './native-table'
 import { MediaImage, NativeMedia, youtubeVideoId } from './native-media'
-import { nplPath } from '../lib/native-path'
+import { browserLink } from '../lib/browser-link'
+import { nplPath, resolveNativePath } from '../lib/native-path'
 import { ui } from './native-ui'
 import { colors } from '../theme'
 
@@ -38,7 +39,11 @@ function renderLink(node: Element, key: string, children: ReactNode, basePath: s
     }
   }
   const path = nplPath(target)
-  if (path) return <SiteLink key={key} path={path} style={styles.link}>{children}</SiteLink>
+  if (path && resolveNativePath(path).page !== 'unknown') return <SiteLink key={key} path={path} style={styles.link}>{children}</SiteLink>
+  const external = browserLink(target)
+  if (external) return <Text key={key} accessibilityRole="link" accessibilityHint="Opens outside NPL"
+    style={styles.link} onPress={() => void Linking.openURL(external).catch(() =>
+      Alert.alert('Link unavailable', 'Check your connection and try again.'))}>{children}</Text>
   return <Text key={key}>{children}</Text>
 }
 

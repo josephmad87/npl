@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createEventInCalendarAsync } from 'expo-calendar/legacy'
 import { Share, StyleSheet, View } from 'react-native'
-import { fixtureCalendarEvent, matchUrl } from '../../../website/src/lib/matchday'
+import { fixtureCalendarEvent, matchUrl } from '../shared/matchday'
 import type { Fixture, Team } from '../lib/feed'
 import { matchName, shortTeamName } from './match-card'
 import { Action, Notice } from './native-ui'
