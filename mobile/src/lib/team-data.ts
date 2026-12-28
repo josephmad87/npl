@@ -1,5 +1,5 @@
 import { API } from './feed'
-import { archiveAwareRequest, archiveMediaUrl } from './archive-mode'
+import { archiveAwareRequest, archiveMediaUrl, isArchiveMode } from './archive-mode'
 export type Division = 'mens' | 'women' | 'youth'
 export type Club = { id: number; name: string; slug: string; category: string; short_name?: string | null; logo_url?: string | null; home_ground?: string | null; home_ground_name?: string | null; home_ground_location?: string | null; captain?: string | null; coach?: string | null; description?: string | null }
 export type Player = { id: number; full_name: string; slug: string; profile_photo_url?: string | null; role?: string | null }
@@ -11,7 +11,14 @@ export function filterClubs(clubs: Club[], division: string, search: string) {
 }
 export function mediaUrl(value?: string | null) {
   if (!value) return undefined
-  try { const url = new URL(value.startsWith('/archive/') ? archiveMediaUrl(value) : value, new URL(API).origin); return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined } catch { return undefined }
+  try {
+    const archive = isArchiveMode()
+    const base = archive || value.startsWith('/archive/') ? archiveMediaUrl('/') : new URL(API).origin
+    const url = new URL(value, base)
+    if (url.username || url.password || url.protocol !== 'https:') return undefined
+    if (archive && (url.hostname.endsWith('.herokuapp.com') || url.hostname === 'admin.npl.co.zw')) return undefined
+    return url.href
+  } catch { return undefined }
 }
 export async function teamRequest<T>(path: string, signal: AbortSignal): Promise<T> {
   return archiveAwareRequest<T>(path, signal)

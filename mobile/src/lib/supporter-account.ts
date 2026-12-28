@@ -1,3 +1,4 @@
+import { refreshArchiveMode } from './archive-mode'
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
@@ -78,6 +79,9 @@ export class SupporterError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> {
+  if ((await refreshArchiveMode()).mode === 'archive') {
+    throw new SupporterError('Account services are paused while the NPL archive is open.', 503, 'archive')
+  }
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')
   if (accessToken) headers.set('Authorization', 'Bearer ' + accessToken)
@@ -88,7 +92,7 @@ async function request<T>(path: string, init: RequestInit = {}, accessToken?: st
   signal?.addEventListener('abort', cancel, { once: true })
   const timeout = setTimeout(cancel, 15_000)
   try {
-    const response = await fetch(API + path, { ...init, headers, signal: controller.signal })
+    const response = await fetch(API + path, { ...init, headers, signal: controller.signal, redirect: 'error' })
     if (response.status === 204) return undefined as T
     const body = await response.json().catch(() => null)
     if (!response.ok) {
