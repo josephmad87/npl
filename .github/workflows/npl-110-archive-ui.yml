@@ -1,0 +1,233 @@
+name: NPL 1.1.0 (10) archive walkthrough
+on:
+  push:
+    branches: [codex/npl-ios-1.1.0-actions]
+    paths: [.github/workflows/npl-110-archive-ui.yml]
+permissions:
+  actions: read
+jobs:
+  walkthrough:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [duo, phone, tablet]
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: NPL-1.1.0-10-simulator
+          run-id: 52324093512
+          github-token: ${{ github.token }}
+      - name: Install the verified simulator app and open its archive
+        run: |
+          set -euo pipefail
+          echo 'de2486136eb3aef3ce92d8c2bc428c070d27a6d6da78a5c9cbce9b4251b2c44c  NPL-Simulator.zip' | shasum -a 256 -c -
+          ditto -x -k NPL-Simulator.zip .
+          app=$(find . -maxdepth 1 -name '*.app' -print -quit)
+          test -s "$app/main.jsbundle"
+          work=$(mktemp -d)
+          xcrun simctl list devices available -j > "$work/devices.json"
+          select_device() {
+            node - "$work/devices.json" "$1" <<'NODE'
+          const devices = Object.entries(require(process.argv[2]).devices)
+            .filter(([key]) => key.includes('.iOS-27-2'))
+            .flatMap(([, items]) => items.filter(item => item.isAvailable && item.state === 'Shutdown'))
+          const targets = {
+            phone: [/^iPhone 18 Pro$/, /^iPhone 18 Pro Max$/, /^iPhone (17|18).*Max$/, /^iPhone (17|18)/],
+            duo: [/^iPhone Duo/],
+            tablet: [/^iPad Pro 13-inch \(M5\)/, /^iPad .*13-inch/, /^iPad/]
+          }
+          for (const pattern of targets[process.argv[3]]) {
+            const target = devices.find(item => pattern.test(item.name))
+            if (target) { console.error(target.name); console.log(target.udid); break }
+          }
+          NODE
+          }
+          device=$(select_device "$TARGET")
+          test -n "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          mkdir -p screens
+          # Baseline snapshot on the default active display. Reset the test installation
+          # afterwards to exercise the true first launch with a clean local cache.
+          xcrun simctl launch "$device" zw.co.npl.mobile > "$work/pid"
+          sleep 15
+          if [[ $TARGET == duo ]]; then
+            xcrun simctl io "$device" screenshot --display=1 --type=jpeg screens/duo-launch.jpg
+          else
+            xcrun simctl io "$device" screenshot --type=jpeg "screens/$TARGET-launch.jpg"
+          fi
+          xcrun simctl uninstall "$device" zw.co.npl.mobile
+          xcrun simctl install "$device" "$app"
+      - name: Test the guided tour in the app and capture both iPhone Duo displays
+        run: |
+          bash -s -- "$DEVICE" "$PWD/screens" "$TARGET" <<'UITEST'
+          #!/bin/bash
+          # Freshly installed NPL simulator app. Only a separate UI test runner is built.
+          set -euo pipefail
+          id=${1:?UDID}
+          mkdir -p "${2:?output directory}"
+          out=$(cd "$2" && pwd)
+          kind=${3:?phone, tablet or duo}
+          case $kind in phone|tablet|duo) ;; *) exit 2 ;; esac
+          xcrun simctl get_app_container "$id" zw.co.npl.mobile app
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          work=$(mktemp -d)
+          cd "$work"
+          mkdir Host Tests
+          cat > project.yml <<'YML'
+          name: Capture
+          options:
+            deploymentTarget:
+              iOS: "27.2"
+          settings:
+            GENERATE_INFOPLIST_FILE: 'YES'
+            SWIFT_VERSION: '5.0'
+            IPHONEOS_DEPLOYMENT_TARGET: '27.2'
+            TARGETED_DEVICE_FAMILY: '1,2'
+          targets:
+            Host:
+              type: application
+              platform: iOS
+              sources: [Host]
+              settings:
+                PRODUCT_BUNDLE_IDENTIFIER: zw.co.npl.screens.host
+              scheme:
+                testTargets: [TourTests]
+            TourTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                PRODUCT_BUNDLE_IDENTIFIER: zw.co.npl.screens.tests
+                TEST_TARGET_NAME: Host
+              dependencies:
+                - target: Host
+          YML
+          echo 'import UIKit
+          @main class Host: UIResponder, UIApplicationDelegate {}' > Host/Host.swift
+          cat > Tests/Tour.swift <<'SWIFT'
+          import XCTest
+          import UIKit
+
+          final class Tour: XCTestCase {
+              @MainActor func testArchive() throws {
+                  continueAfterFailure = false
+                  let app = XCUIApplication(bundleIdentifier: "zw.co.npl.mobile")
+                  app.launch()
+                  let kind = "DEVICE_KIND"
+                  func button(_ name: String) -> XCUIElement {
+                      let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+                      XCTAssertTrue(b.waitForExistence(timeout: 45), "Missing " + name)
+                      return b
+                  }
+                  func capture(_ name: String, _ button: XCUIElement) throws {
+                      func save(_ device: String) throws {
+                          Thread.sleep(forTimeInterval: 1.5)
+                          XCTAssertEqual(app.state, .runningForeground)
+                          XCTAssertFalse(app.alerts.firstMatch.exists)
+                          if !button.isHittable { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+                          print("NPL",device,name,"action",button.frame,"app",app.frame)
+                          XCTAssertTrue(button.isHittable)
+                          let img = XCUIScreen.main.screenshot().image
+                          let data = try XCTUnwrap(img.jpegData(compressionQuality: 1))
+                          let a = XCTAttachment(data: data, uniformTypeIdentifier: "public.jpeg")
+                          a.name = "npl-" + device + "-" + name
+                          a.lifetime = .keepAlways
+                          add(a)
+                      }
+                      if kind == "duo" {
+                          try save("duo-outer")
+                          // Xcode runner versions vary in support for XCUIDevice.hinge.
+                          let ui = XCUIDevice.shared
+                          if ui.responds(to: NSSelectorFromString("hinge")),
+                             let hinge = ui.value(forKey: "hinge") as? NSObject,
+                             hinge.responds(to: NSSelectorFromString("setAngle:")) {
+                              hinge.setValue(NSNumber(value: Double.pi), forKey: "angle")
+                              Thread.sleep(forTimeInterval: 2)
+                              if app.frame.width > 500 { try save("duo-inner") }
+                              hinge.setValue(NSNumber(value: 0.0), forKey: "angle")
+                              Thread.sleep(forTimeInterval: 2)
+                          }
+                      } else { try save(kind) }
+                  }
+                  let start = button("Open scorecard")
+                  try capture("welcome", start)
+                  let profile = button("Open My NPL")
+                  print("NPL profile frame", profile.frame, "screen", app.frame)
+                  XCTAssertTrue(profile.isHittable)
+                  start.tap()
+                  let next = button("Next · My NPL")
+                  XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Read the scorecard")).firstMatch.waitForExistence(timeout: 15))
+                  try capture("scorecard", next)
+                  next.tap()
+                  try capture("my-npl", button("Browse teams"))
+                  button("Finish tour").tap()
+                  button("Take the tour").tap()
+                  XCTAssertTrue(button("Open scorecard").isHittable)
+                  print("NPL passed tour replay")
+                  button("Skip tour").tap()
+                  app.terminate()
+                  app.launch()
+                  XCTAssertTrue(button("Open My NPL").isHittable)
+                  XCTAssertFalse(app.buttons["Skip tour"].waitForExistence(timeout: 3))
+                  print("NPL passed returning fan check")
+              }
+          }
+          SWIFT
+          sed -i '' "s/DEVICE_KIND/$kind/" Tests/Tour.swift
+          xcodegen generate
+          status=0
+          xcodebuild test -scheme Host -project Capture.xcodeproj \
+              -destination "platform=iOS Simulator,id=$id" -parallel-testing-enabled NO \
+              -derivedDataPath "$work/Build" -resultBundlePath "$work/Tour.xcresult" \
+              -disableAutomaticPackageResolution || status=$?
+          xcrun xcresulttool export attachments --path Tour.xcresult --output-path shots
+          find shots -type f | sed -n '1,25p'
+          head -c 1050 shots/manifest.json
+          node - "$out" "$kind" <<'NODE'
+          const fs = require("fs"), read = require("child_process").execFileSync
+          const [out, kind] = process.argv.slice(2)
+          const expect = new Set()
+          const optional = new Set()
+          if (kind === "duo") for (const n of ["welcome","scorecard","my-npl"]) optional.add("duo-inner-"+n)
+          for (const d of kind === "duo" ? ["duo-outer"] : [kind])
+            for (const n of ["welcome","scorecard","my-npl"]) expect.add(d+"-"+n)
+          for (const a of require("./shots/manifest.json").flatMap(t => t.attachments)) {
+            const name = [...expect,...optional].find(n => [a.suggestedHumanReadableName, a.name].some(x=>x?.includes("npl-"+n)))
+            if (!name) continue
+            const file = "shots/"+a.exportedFileName
+            const info = read("sips",["-g","pixelWidth","-g","pixelHeight","-g","hasAlpha",file],"utf8")
+            const size = [...info.matchAll(/pixel(?:Width|Height): (\d+)/g)].map(m=>m[1]).join("x")
+            console.log(name,size)
+            if (!info.includes("hasAlpha: no") || kind === "duo" &&
+                size !== (name.includes("inner") ? "2007x2853" : "1398x2034")) continue
+            fs.copyFileSync(file,out+"/"+name+".jpg")
+            expect.delete(name)
+          }
+          if (expect.size) throw new Error("Missing or invalid images: "+[...expect].join(", "))
+          NODE
+          exit "$status"
+          UITEST
+      - name: Generate small visual test previews in the job report
+        if: always()
+        run: |
+          for file in screens/*.jpg; do
+            test -f "$file" || continue
+            sips -Z 530 -s format jpeg -s formatOptions 72 "$file" --out "$RUNNER_TEMP/view.jpg" >/dev/null
+            echo "Preview $file"
+            base64 -i "$RUNNER_TEMP/view.jpg" -b 3072
+            echo "End preview"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: NPL-1.1.0-10-${{ matrix.target }}-screens
+          path: screens
+          if-no-files-found: warn
+          retention-days: 10
