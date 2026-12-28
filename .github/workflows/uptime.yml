@@ -19,11 +19,13 @@ jobs:
       - uses: actions/checkout@v5
       - name: Check public, admin, and API services
         env:
+          PRODUCTION_MODE: ${{ vars.NPL_MONITORING_MODE || 'live' }}
           PUBLIC_URL: ${{ vars.NPL_PUBLIC_URL || 'https://npl.co.zw' }}
           ADMIN_URL: ${{ vars.NPL_ADMIN_URL || 'https://admin.npl.co.zw' }}
           API_URL: ${{ vars.NPL_API_URL || 'https://npl-dbd64439b135.herokuapp.com' }}
         run: >-
           python3 ops/smoke_check.py
+          --production-mode "$PRODUCTION_MODE"
           --public-url "$PUBLIC_URL"
           --admin-url "$ADMIN_URL"
           --api-url "$API_URL"
