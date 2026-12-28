@@ -1,0 +1,192 @@
+name: NPL iOS 1.1.0 (9) display checks
+on:
+  push:
+    branches: [codex/npl-ios-1.1.0-actions]
+    paths: [.github/workflows/npl-display-110.yml]
+permissions:
+  contents: read
+concurrency:
+  group: npl-display-110-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  apple:
+    if: github.repository == 'josephmad87/npl'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [duo, tablet]
+    runs-on: xcode-27
+    timeout-minutes: 42
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      EXPO_PUBLIC_NPL_ARCHIVE_ONLY: "true"
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "true"
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1562d1e04a631001f88130186b0d87f4407d2ee4
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check release source, toolchain and archive mode
+        run: |
+          test "$(git rev-parse HEAD)" = 1562d1e04a631001f88130186b0d87f4407d2ee4
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = 27.2
+          df -h .
+          npm ci --no-fund --no-audit
+          npm test
+          node scripts/check-teams.cjs
+          npm run typecheck
+          npx --no-install expo lint --no-cache
+      - name: Generate native iOS project
+        run: |
+          npx --no-install expo prebuild --platform ios --no-install
+          cd ios
+          pod install --silent
+          project=$(find . -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          scheme=$(basename "$project" .xcodeproj)
+          test -d "$scheme.xcworkspace"
+          echo "SCHEME=$scheme" >> "$GITHUB_ENV"
+      - name: Compile Release
+        run: |
+          args=(-workspace "ios/$SCHEME.xcworkspace" -scheme "$SCHEME" -configuration Release -derivedDataPath "$RUNNER_TEMP/Derived" -jobs 3 -quiet)
+
+          xcodebuild "${args[@]}" -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build
+      - name: Launch and check one simulator per host
+        timeout-minutes: 20
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          sim_app=$(find "$RUNNER_TEMP/Derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          test -s "$sim_app/main.jsbundle"
+          bash -s -- "$sim_app" "$RUNNER_TEMP/screens" <<'SMOKE'
+          #!/bin/bash
+          # Xcode 27.2, Release simulator .app, fresh output directory, disposable CI runner.
+          set -euo pipefail
+          app=${1:?Pass the simulator .app path}
+          out=${2:?Pass a screenshot output directory}
+          mkdir -p "$out"
+          work=$(mktemp -d)
+          device=''
+          cleanup() {
+            if [[ -n "$device" ]]; then xcrun simctl shutdown "$device" || true; fi
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          bundle=zw.co.npl.mobile
+          [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist") == "$bundle" ]]
+          report="$out/smoke.txt"
+          echo 'Launch and deep link captures for visual review' > "$report"
+          note() { echo "$*" | tee -a "$report"; }
+
+          # Inactive panels may yield fully black PNGs despite a successful simctl exit.
+          # Inspect sampled brightness and original dimensions without changing the PNG.
+          xcrun --sdk macosx swiftc -o "$work/check" - <<'SWIFT'
+          import Foundation
+          import ImageIO
+          import CoreGraphics
+          let file = URL(fileURLWithPath: CommandLine.arguments[1])
+          guard let src = CGImageSourceCreateWithURL(file as CFURL, nil),
+                let img = CGImageSourceCreateImageAtIndex(src, 0, nil),
+                let ctx = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8,
+                                    bytesPerRow: 64, space: CGColorSpaceCreateDeviceGray(),
+                                    bitmapInfo: CGImageAlphaInfo.none.rawValue) else { exit(1) }
+          ctx.draw(img, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+          let pixels = UnsafeBufferPointer(start: ctx.data!.assumingMemoryBound(to: UInt8.self), count: 4096)
+          guard Int(pixels.max()!) - Int(pixels.min()!) > 24 else { exit(1) }
+          print("\(img.width)x\(img.height)")
+          SWIFT
+
+          xcrun simctl list devices available -j > "$work/devices.json"
+          select_device() {
+            node - "$work/devices.json" "$1" <<'NODE'
+          const devices = Object.entries(require(process.argv[2]).devices)
+            .filter(([key]) => key.includes('.iOS-27-2'))
+            .flatMap(([, items]) => items.filter(item => item.isAvailable && item.state === 'Shutdown'))
+          const targets = {
+            phone: [/^iPhone 18 Pro Max$/, /^iPhone (17|18).*Max$/, /^iPhone (17|18)/],
+            duo: [/^iPhone Duo/],
+            tablet: [/^iPad Pro 13-inch \(M5\)/, /^iPad .*13-inch/, /^iPad/]
+          }
+          for (const pattern of targets[process.argv[3]]) {
+            const target = devices.find(item => pattern.test(item.name))
+            if (target) { console.error(target.name); console.log(target.udid); break }
+          }
+          NODE
+          }
+
+          capture() {
+            local name=$1 size source="$work/$1.png"
+            shift
+            if xcrun simctl io "$device" screenshot "$@" "$work/$name.png" &&
+                size=$("$work/check" "$work/$name.png"); then
+              if [[ "$kind" == duo ]]; then
+                case "$size" in
+                  1398x2034|2034x1398) name="duo-outer-$screen" ;;
+                  2007x2853|2853x2007) name="duo-inner-$screen" ;;
+                  *) note "::warning::Unexpected Duo size $size" ;;
+                esac
+              fi
+              mv "$source" "$out/$name.png"
+              note "$name.png $size"
+              return 0
+            fi
+            return 1
+          }
+
+          for kind in "$TARGET"; do
+            device=$(select_device "$kind")
+            [[ -n "$device" ]] || { note "::error::Missing $kind iOS 27.2 simulator"; exit 1; }
+            note "Booting $kind $device"
+            xcrun simctl bootstatus "$device" -b
+            note "Installing on $kind"
+            xcrun simctl install "$device" "$app"
+            note "Launching NPL on $kind"
+            xcrun simctl launch "$device" "$bundle" > "$work/launched"
+            launch=$(cat "$work/launched")
+            note "Started $launch"
+            pid=${launch##*: }
+            [[ $pid =~ ^[0-9]+$ && $pid -gt 1 ]]
+            for screen in welcome scorecard my-npl; do
+              case "$screen" in
+                scorecard) xcrun simctl openurl "$device" 'npl://matches/364?section=scorecard' ;;
+                my-npl) xcrun simctl openurl "$device" 'npl://account' ;;
+              esac
+              note "Reading $screen"
+              sleep 10
+              kill -0 "$pid" || { note "::error::NPL exited on $kind/$screen"; exit 1; }
+              if [[ "$kind" == duo ]]; then
+                # Try both physical display IDs. simctl does not change hinge position.
+                captured=0
+                for display in 1 3; do
+                  if capture "duo-$display-$screen" "--display=$display"; then captured=1; fi
+                done
+                if (( !captured )); then capture "duo-auto-$screen"; fi
+              else
+                capture "$kind-$screen"
+              fi
+            done
+            device=''
+          done
+          [[ "$TARGET" == duo ]] || exit 0
+          for panel in outer inner; do
+            if [[ ! -s "$out/duo-$panel-welcome.png" ]]; then
+              note "::warning::Duo $panel display unavailable. Capture this pose in Device Hub."
+            fi
+          done
+          SMOKE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: NPL-1.1.0-9-${{ matrix.target }}-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: warn
+          retention-days: 10
