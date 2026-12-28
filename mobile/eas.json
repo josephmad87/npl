@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 16.0.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "preview": {
@@ -9,11 +9,17 @@
       "android": {
         "buildType": "apk"
       },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
+      }
     },
     "simulator": {
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
       }
     },
     "production": {
@@ -23,18 +29,54 @@
       },
       "ios": {
         "image": "macos-tahoe-26.6-xcode-27.2"
+      },
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
       }
     },
     "ios-sdk27": {
       "extends": "production",
       "ios": {
         "image": "macos-tahoe-26.6-xcode-27.2"
+      },
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
       }
     },
     "ios-device-check": {
       "extends": "production",
       "distribution": "internal",
-      "autoIncrement": false
+      "autoIncrement": false,
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
+      }
+    },
+    "archive-only": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
+      },
+      "autoIncrement": false,
+      "distribution": "store",
+      "environment": "production",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2",
+        "resourceClass": "medium",
+        "buildConfiguration": "Release"
+      }
+    },
+    "android-closed": {
+      "extends": "production",
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": false,
+      "android": {
+        "buildType": "app-bundle",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "EXPO_PUBLIC_NPL_ARCHIVE_ONLY": "true"
+      }
     }
   },
   "submit": {

@@ -1,6 +1,6 @@
 {
   "name": "npl-mobile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.0.29",
@@ -40,7 +40,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "start:iphone": "EXPO_UNSTABLE_HEADLESS=1 EXPO_UNSTABLE_BONJOUR=1 expo start --go --tunnel --port 8092 --max-workers 2"
+    "start:iphone": "EXPO_UNSTABLE_HEADLESS=1 EXPO_UNSTABLE_BONJOUR=1 expo start --go --tunnel --port 8092 --max-workers 2",
+    "test": "node --test scripts/*.test.mjs src/lib/*.test.mjs"
   },
   "private": true
 }

@@ -2,8 +2,7 @@
   "extends": "expo/tsconfig.base",
   "include": [
     "**/*.ts",
-    "**/*.tsx",
-    "../website/src/vite-env.d.ts"
+    "**/*.tsx"
   ],
   "compilerOptions": {
     "strict": true
