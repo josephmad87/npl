@@ -56,6 +56,7 @@ def test_limits_have_independent_expiry_and_bounded_state(monkeypatch) -> None:
 
 @pytest.mark.parametrize("route,limit", [
     ("supporters/auth/register", 5), ("auth/login", 20), ("supporters/auth/login", 20),
+    ("auth/mfa/enroll", 20), ("auth/mfa/confirm-enrollment", 20), ("auth/mfa/verify", 20),
     ("supporters/auth/refresh", 120), ("ai/future", 10),
 ])
 def test_limits_apply_before_body_validation(route, limit) -> None:
