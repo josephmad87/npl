@@ -11,11 +11,11 @@ export function AppHeader() {
   const insets = useSafeAreaInsets()
   const archive = useArchiveMode()
   const { width, fontScale } = useWindowDimensions()
-  const compact = width - 223 < 130 * fontScale
+  const compact = width - insets.left - insets.right - 223 < 130 * fontScale
   const archiveDate = archive.capturedAt?.slice(0, 10)
   // A deep link into My NPL may not mount a public feed first.
   useEffect(() => { void refreshArchiveMode().catch(() => undefined) }, [])
-  return <View style={[s.shell, { paddingTop: insets.top }]}>
+  return <View style={[s.shell, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <View style={s.row}>
       <Pressable accessibilityRole="button" accessibilityLabel="NPL Zimbabwe home" onPress={() => router.navigate('/home')} style={({ pressed }) => [s.brand, pressed && s.pressed]}>
         <Image source={require('../../assets/npl-wordmark.png')} accessible={false} style={[s.logo, compact && s.largeLogo]} />
