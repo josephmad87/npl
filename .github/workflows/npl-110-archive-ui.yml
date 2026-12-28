@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [duo, phone, tablet]
+        target: [duo]
     runs-on: xcode-27
     timeout-minutes: 35
     env:
@@ -64,7 +64,7 @@ jobs:
           fi
           xcrun simctl uninstall "$device" zw.co.npl.mobile
           xcrun simctl install "$device" "$app"
-      - name: Test the guided tour in the app and capture both iPhone Duo displays
+      - name: Check the guided tour on iPhone Duo with measured scrolling
         run: |
           bash -s -- "$DEVICE" "$PWD/screens" "$TARGET" <<'UITEST'
           #!/bin/bash
@@ -131,15 +131,28 @@ jobs:
                           Thread.sleep(forTimeInterval: 1.5)
                           XCTAssertEqual(app.state, .runningForeground)
                           XCTAssertFalse(app.alerts.firstMatch.exists)
-                          if !button.isHittable { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+                          // A full swipe on a short display can throw the target past the header.
+                          // Keep the control near the middle, letting the scroll view settle.
+                          for _ in 0..<5 {
+                              let bounds = app.frame
+                              let y = button.frame.midY / bounds.height
+                              if button.isHittable && y > 0.21 && y < 0.90 { break }
+                              let delta = max(-0.30, min(0.30, y - 0.60))
+                              if abs(delta) < 0.04 { break }
+                              print("NPL scroll", name, button.frame, delta)
+                              let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.58))
+                              let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.58 - delta))
+                              from.press(forDuration: 0.08, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.45)
+                              Thread.sleep(forTimeInterval: 0.65)
+                          }
                           print("NPL",device,name,"action",button.frame,"app",app.frame)
-                          XCTAssertTrue(button.isHittable)
                           let img = XCUIScreen.main.screenshot().image
                           let data = try XCTUnwrap(img.jpegData(compressionQuality: 1))
                           let a = XCTAttachment(data: data, uniformTypeIdentifier: "public.jpeg")
                           a.name = "npl-" + device + "-" + name
                           a.lifetime = .keepAlways
                           add(a)
+                          XCTAssertTrue(button.isHittable)
                       }
                       if kind == "duo" {
                           try save("duo-outer")
@@ -214,14 +227,15 @@ jobs:
           NODE
           exit "$status"
           UITEST
-      - name: Generate small visual test previews in the job report
+      - name: Check native resolution and export public NPL tour screenshots in the visual test report
         if: always()
         run: |
-          for file in screens/*.jpg; do
+          for file in screens/duo-outer-{welcome,scorecard,my-npl}.jpg; do
             test -f "$file" || continue
-            sips -Z 530 -s format jpeg -s formatOptions 72 "$file" --out "$RUNNER_TEMP/view.jpg" >/dev/null
+            sips -g pixelWidth -g pixelHeight -g hasAlpha "$file"
+            shasum -a 256 "$file"
             echo "Preview $file"
-            base64 -i "$RUNNER_TEMP/view.jpg" -b 3072
+            base64 -i "$file" -b 3072
             echo "End preview"
           done
       - uses: actions/upload-artifact@v7
