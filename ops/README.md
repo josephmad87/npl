@@ -30,3 +30,21 @@ python3 ops/smoke_check.py \
 - `uptime.yml` checks production every 15 minutes after the workflow is merged into the default branch.
 
 The scheduled workflow is not a full external observability service: configure Sentry alerts and an independent uptime provider for coverage when GitHub Actions itself is unavailable.
+
+## Off-season monitoring
+
+The repository variable `NPL_MONITORING_MODE` defaults to `live`. Set it to
+`archive` only after publishing and verifying the static archive. The scheduled
+job and successful deployments to the configured production API URL then check
+`/archive/config.json` on the public site. Only a dated archive configuration
+can pause production API probes. The manifest must identify the same snapshot,
+list results and contain resource entries. The public page, sitemap, 404 and
+admin checks remain active. A missing or malformed configuration fails the
+run and still checks both API endpoints. An invalid variable fails the job.
+
+A published `live` mode immediately restores the API checks. When resuming,
+first start and verify the API with a manual deployment smoke run, then set
+the repository variable back to `live` before publishing the live website.
+Manual checks and other preview deployments never inherit the production pause.
+
+Run the offline tests with `python3 -m unittest discover -s ops -p 'test_smoke_check.py'`.
