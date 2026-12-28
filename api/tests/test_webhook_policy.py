@@ -15,6 +15,10 @@ from app.main import app, settings
 # An external event receiver must have its own verification contract and tests.
 PUBLIC_FORMS = {
     "/auth/login": auth.login,
+    # First-party MFA forms require a signed, purpose-specific challenge, before a session exists.
+    "/auth/mfa/enroll": auth.enroll_mfa,
+    "/auth/mfa/confirm-enrollment": auth.confirm_mfa_enrollment,
+    "/auth/mfa/verify": auth.verify_mfa_login,
     "/auth/logout": auth.logout,
     "/auth/refresh": auth.refresh,
     "/supporters/auth/register": supporter_routes.register_supporter,
