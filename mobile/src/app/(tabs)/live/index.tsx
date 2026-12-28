@@ -1,20 +1,26 @@
+import { useArchiveMode } from '../../../lib/archive-mode'
 import { Text, View } from 'react-native'
 import { Link } from 'expo-router'
-import { isUpcomingFixture } from '../../../../../website/src/lib/matchday'
+import { isUpcomingFixture } from '../../../shared/matchday'
 import { LiveMatchCard } from '../../../components/live-match-card'
 import { MatchCard } from '../../../components/match-card'
 import { LoadState, Screen, ui } from '../../../components/native-ui'
 import { useHomeFeed } from '../../../lib/use-home-feed'
 
 export default function Live() {
+  const archive = useArchiveMode().mode === 'archive'
   const feed = useHomeFeed({ includeNews: false, live: true })
-  const live = feed.fixturesCheckedAt ? feed.fixtures.filter(match => match.status === 'live') : []
-  const upcoming = feed.fixtures.filter(match => isUpcomingFixture(match)).slice(0, 3)
+  const live = !archive && feed.fixturesCheckedAt ? feed.fixtures.filter(match => match.status === 'live') : []
+  const upcoming = archive ? [] : feed.fixtures.filter(match => isUpcomingFixture(match)).slice(0, 3)
   const fixturesRoute = { pathname: '/results', params: { mode: 'fixtures' } } as const
-  return <Screen title="Live cricket" refreshing={feed.loading && feed.hasScores} onRefresh={() => void feed.refresh()}>
+  return <Screen title={archive ? 'Off-season' : 'Live cricket'} refreshing={feed.loading && feed.hasScores} onRefresh={() => void feed.refresh()}>
     <LoadState loading={feed.loading && !feed.hasScores} error={feed.error} retry={() => void feed.refresh()} />
     {live.map((match, index) => <LiveMatchCard featured={index === 0} key={match.id} match={match} teams={feed.teams} />)}
-    {!feed.loading && !feed.fixturesError && !live.length ? <View style={[ui.panel, ui.soft]}>
+    {archive ? <View style={[ui.panel, ui.soft]}>
+      <Text style={ui.heading}>Live scores are paused</Text>
+      <Text style={ui.muted}>Revisit the season through scorecards, league tables and player statistics.</Text>
+      <Link href="/results" style={ui.link}>Explore results ›</Link>
+    </View> : !feed.loading && !feed.fixturesError && !live.length ? <View style={[ui.panel, ui.soft]}>
       <Text style={ui.rowTitle}>No matches live right now</Text>
       {!upcoming.length ? <Text style={ui.muted}>No upcoming fixtures have been confirmed.</Text> : null}
     </View> : null}
