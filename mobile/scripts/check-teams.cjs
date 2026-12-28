@@ -6,7 +6,19 @@ const source = fs.readFileSync(require.resolve('../src/lib/team-data.ts'), 'utf8
 let pages = [];
 const calls = [];
 const moduleRef = { exports: {} };
-const sandbox = { module: moduleRef, exports: moduleRef.exports, URL, require: id => { if (id === './feed') return { API: 'https://api.test/api/v1' }; throw Error(id); }, fetch: async url => { calls.push(url); const value = pages.shift(); return { ok: true, json: async () => value }; } };
+// Exercise pagination through the same request boundary used by the archive reader.
+const sandbox = {
+  module: moduleRef, exports: moduleRef.exports, URL,
+  require: id => {
+    if (id === './feed') return { API: 'https://api.test/api/v1' };
+    if (id === './archive-mode') return {
+      isArchiveMode: () => false,
+      archiveMediaUrl: value => new URL(value,'https://npl.co.zw').href,
+      archiveAwareRequest: async path => { calls.push(new URL(path,'https://api.test').href); return pages.shift(); },
+    };
+    throw Error(id);
+  },
+};
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, sandbox);
 const { filterClubs, allPages, mediaUrl, seasonsForClub } = moduleRef.exports;
 (async () => {
