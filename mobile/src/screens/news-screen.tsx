@@ -8,6 +8,7 @@ import { RichText, plainText } from '../components/rich-text'
 import type { Article } from '../lib/feed'
 import { usePublic } from '../lib/public-resource'
 import { usePageExpansion, usePagedPublic } from '../lib/use-paged-public'
+import { PublicShare } from '../components/public-share'
 import { colors } from '../theme'
 
 type Story = Article & {
@@ -55,7 +56,7 @@ function NewsList({ items, hasMore, loadingMore, moreError, more, loading, error
 export function StoryCard({ story, compact }: { story: Story; compact?: boolean }) {
   const date = formatDate(story.published_at || story.created_at, true)
   return <SiteLink path={'/news/' + story.slug} asChild>
-    <Pressable accessibilityRole="link" style={StyleSheet.flatten([ui.panel, compact && s.compact])}>
+    <Pressable accessibilityRole="link" style={StyleSheet.flatten([ui.section, compact && s.compact])}>
       {story.featured_image_url ? <View style={compact ? s.thumbnail : undefined}><MediaImage source={story.featured_image_url} aspect={compact ? 1.16 : 1.85} /></View> : null}
       <View style={s.fill}>
         <Text style={compact ? ui.rowTitle : ui.heading}>{story.title}</Text>
@@ -77,6 +78,7 @@ export function ArticleScreen({ slug }: { slug: string }) {
     {story ? <>
       {metadata ? <Text style={s.metadata}>{metadata}</Text> : null}
       <Text accessibilityRole="header" style={ui.title}>{story.title}</Text>
+      <PublicShare title={story.title} target={{ kind: 'story', slug: story.slug }} />
       <MediaImage source={story.featured_image_url} />
       <RichText content={story.body || story.excerpt} basePath={path} />
       {story.body_image_url && story.body_image_url !== story.featured_image_url && !story.body?.includes(story.body_image_url) ? <>
@@ -93,7 +95,7 @@ const s = StyleSheet.create({
   header: { gap: 10, paddingBottom: 4 },
   metadata: { color: colors.accent, fontWeight: '700', fontSize: 13 },
   fill: { flexShrink: 1, gap: 4 },
-  compact: { flexDirection: 'row', alignItems: 'center', padding: 9 },
+  compact: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumbnail: { width: 75, flexShrink: 0 },
   chevron: { color: colors.accent, fontSize: 23 },
 })

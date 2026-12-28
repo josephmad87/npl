@@ -1,3 +1,4 @@
+import { useArchiveMode } from '../lib/archive-mode'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { SiteLink } from '../components/app-link'
@@ -20,6 +21,10 @@ type Tracking = { order_number: string; product_name: string; status: string; pa
 type Receipt = { order_number: string; tracking_token: string }
 
 export function MerchandiseScreen({ product, team, teamId, order, token }: { product?: number; team?: string; teamId?: number; order?: string; token?: string }) {
+  if (useArchiveMode().mode === 'archive') return <Screen back="Back" title="Merchandise">
+    <Text style={ui.text}>Ordering and tracking are paused for the off-season.</Text>
+    <SiteLink path="/contact-us" style={ui.link}>Contact NPL about an order ›</SiteLink>
+  </Screen>
   if (order) return <OrderTracking number={order} initialToken={token} />
   if (product) return <ProductScreen id={product} />
   return <Catalog team={team} teamId={teamId} />

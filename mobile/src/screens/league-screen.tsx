@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { computeSeasonStandings, formatStandingsNrr, isRegularSeasonMatch, sortStandingsDesc } from '../../../website/src/lib/leagueSeasonAggregates'
-import { buildBattingLeaderboard, buildBowlingLeaderboard } from '../../../website/src/lib/leagueStatsBuild'
-import type { MatchLite } from '../../../website/src/lib/match-types'
+import { computeSeasonStandings, formatStandingsNrr, isRegularSeasonMatch, sortStandingsDesc } from '../shared/leagueSeasonAggregates'
+import { buildBattingLeaderboard, buildBowlingLeaderboard } from '../shared/leagueStatsBuild'
+import type { MatchLite } from '../shared/match-types'
 import { SiteLink } from '../components/app-link'
 import { MatchCard } from '../components/match-card'
 import { NativeTable } from '../components/native-table'
@@ -84,11 +84,12 @@ function SeasonTeams({ leaguePath, season, clubs, loading, error, retry }: {
     <LoadState loading={resource.loading || loading && !clubs.length} error={resource.error || error}
       retry={() => { void resource.refresh(); retry() }}
       empty={resource.data && !resource.data.team_ids.length ? 'No teams are registered for this season.' : undefined} />
-    {teams.length ? <View style={s.grid}>
+    {teams.length ? <View>
       {teams.map(club => <SiteLink key={club.id} path={'/teams/' + club.slug} asChild push>
-        <Pressable accessibilityRole="link" style={StyleSheet.flatten([ui.panel, s.club])}>
+        <Pressable accessibilityRole="link" style={s.club} accessibilityLabel={club.name}>
           <TeamEmblem name={club.name} uri={club.logo_url} size={32} />
           <Text style={[ui.rowTitle, s.clubName]}>{club.short_name || club.name}</Text>
+          <Text style={s.arrow} accessible={false}>›</Text>
         </Pressable>
       </SiteLink>)}
     </View> : null}
@@ -108,8 +109,8 @@ function SeasonMatches({ seasonId, mode, clubs }: { seasonId: number; mode: 'res
 
 const s = StyleSheet.create({
   pinned: { backgroundColor: colors.background, gap: 8, paddingBottom: 5 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  club: { flexGrow: 1, flexBasis: '46%', maxWidth: '50%', flexDirection: 'row', alignItems: 'center', padding: 10 },
+  club: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  arrow: { color: colors.accent, fontSize: 22 },
   clubName: { flex: 1 },
 })
 

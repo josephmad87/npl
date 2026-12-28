@@ -73,8 +73,8 @@ export function SearchScreen({ initialQuery, initialFilter }: { initialQuery: st
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.searchFilters}>
       {filters.map(option => <Pressable accessibilityRole="tab" accessibilityState={{ selected: option.value === filter }}
         key={option.value} onPress={() => { setFilter(option.value); setLimit(10) }}
-        style={[s.chip, option.value === filter && s.chipSelected]}>
-        <Text style={option.value === filter ? s.chipSelectedText : ui.rowTitle}>{option.label}</Text>
+        style={[ui.filter, option.value === filter && ui.currentFilter]}>
+        <Text style={[ui.rowTitle, option.value === filter && ui.currentLabel]}>{option.label}</Text>
       </Pressable>)}
     </ScrollView>
     <LoadState loading={Boolean(debounced) && (resource.loading && !data || clubs.loading && !clubs.data)}
@@ -127,7 +127,7 @@ export function PlayerProfileScreen({ slug }: { slug: string }) {
   return <Screen back="Back" title={player ? undefined : 'Player profile'}>
     <LoadState loading={profile.loading && !player} error={profile.error} retry={() => void profile.refresh()} />
     {player ? <>
-      <View style={ui.panel}>
+      <View style={s.group}>
         <View style={ui.row}>
           <TeamEmblem name={player.full_name} uri={player.profile_photo_url || team?.logo_url} size={54} />
           {team ? <SiteLink path={'/teams/' + team.slug} style={[ui.link, s.fill]}>{team.name}</SiteLink> : null}
@@ -138,11 +138,13 @@ export function PlayerProfileScreen({ slug }: { slug: string }) {
       </View>
       <Segments value={section} options={playerSections} onChange={setSection} />
       {section === 'overview' ? <>
-        {last ? <View style={[ui.panel, ui.soft]}>
-          <Text style={ui.heading}>Latest match</Text>
+        {last ? <View style={ui.section}>
+          <Text accessibilityRole="header" style={ui.heading}>Latest match</Text>
           <Text style={ui.muted}>{[last.league_name, formatDate(last.match_date, true)].filter(Boolean).join(' · ')}</Text>
-          <View style={s.metrics}>{[['Runs', last.runs], ['Balls', last.balls_faced], ['Fours', last.fours], ['Sixes', last.sixes]].map(([label, value]) =>
-            <View key={label}><Text style={s.figure}>{value}</Text><Text style={ui.muted}>{label}</Text></View>)}</View>
+          <Text style={s.figure}>
+            {last.runs} {last.runs === 1 ? 'run' : 'runs'} <Text style={s.balls}>off {last.balls_faced} {last.balls_faced === 1 ? 'ball' : 'balls'}</Text>
+          </Text>
+          <Text style={ui.muted}>{last.fours} {last.fours === 1 ? 'four' : 'fours'} · {last.sixes} {last.sixes === 1 ? 'six' : 'sixes'}</Text>
           <SiteLink path={'/matches/' + last.match_id} section="scorecard" style={ui.link}>View match scorecard ›</SiteLink>
         </View> : <LoadState loading={appearances.loading} error={appearances.error} retry={() => void appearances.refresh()} />}
         <RichText content={player.bio} basePath={path} />
@@ -150,14 +152,14 @@ export function PlayerProfileScreen({ slug }: { slug: string }) {
         <LoadState loading={appearances.loading && !appearances.data} error={appearances.error} retry={() => void appearances.refresh()}
           empty={appearances.data && !appearances.data.length ? 'No match appearances have been published.' : undefined} />
         {appearances.data?.slice(0, limit).map(match => <SiteLink key={match.stat_id} path={'/matches/' + match.match_id} section="scorecard" asChild>
-          <Pressable accessibilityRole="link" style={ui.panel}>
+          <Pressable accessibilityRole="link" style={ui.section}>
             <Text style={ui.rowTitle}>{shortTeamName(match.home_team_name)} vs {shortTeamName(match.away_team_name)}</Text>
             <Text style={ui.muted}>{[formatDate(match.match_date), match.league_name].filter(Boolean).join(' · ')}</Text>
             <Text style={ui.muted}>{match.runs} runs · {match.wickets} wickets</Text>
           </Pressable>
         </SiteLink>)}
         {(appearances.data?.length || 0) > limit ? <Action tone="secondary" label="Show 5 more matches" onPress={() => setLimit(value => value + 5)} /> : null}
-      </> : <View style={ui.panel}>
+      </> : <View style={s.group}>
         <Text accessibilityRole="header" style={ui.heading}>Career totals</Text>
         {[
           ['Matches', player.matches_played], ['Runs', player.runs_scored], ['Highest score', player.highest_score],
@@ -165,7 +167,7 @@ export function PlayerProfileScreen({ slug }: { slug: string }) {
           ['Best bowling', player.best_bowling], ['Bowling average', player.bowling_average], ['Economy', player.economy_rate],
           ['Catches', player.catches], ['Stumpings', player.stumpings], ['Run outs', player.run_outs],
         ].map(([label, value]) => <View key={label} style={s.metrics}>
-          <Text style={ui.muted}>{label}</Text><Text style={ui.rowTitle}>{value ?? '—'}</Text>
+          <Text style={ui.muted}>{label}</Text><Text style={[ui.rowTitle, ui.number]}>{value ?? '—'}</Text>
         </View>)}
       </View>}
     </> : null}
@@ -248,9 +250,7 @@ function TeamComparison({ left, right, section, clubs }: { left: Club; right: Cl
 const s = StyleSheet.create({
   group: { gap: 10 }, fill: { flex: 1, gap: 4 },
   searchFilters: { gap: 7, paddingVertical: 2 },
-  chip: { backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: 13, minHeight: 44, justifyContent: 'center' },
-  chipSelected: { backgroundColor: colors.maroon },
-  chipSelectedText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
+  balls: { color: colors.muted, fontSize: 17, fontWeight: '600' },
   result: { minHeight: 56, paddingHorizontal: 12, paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   metrics: { flexDirection: 'row', gap: 9, justifyContent: 'space-between', flexWrap: 'wrap' },
   figure: { color: colors.maroon, fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },

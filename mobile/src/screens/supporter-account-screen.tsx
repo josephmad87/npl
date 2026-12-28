@@ -1,8 +1,9 @@
+import { useArchiveMode } from '../lib/archive-mode'
 import { Checkbox, Host, Switch } from '@expo/ui'
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
-import { validateSupporterAuth, type SupporterAuthFields, type SupporterAuthMode } from '../../../website/src/lib/supporterValidation'
+import { validateSupporterAuth, type SupporterAuthFields, type SupporterAuthMode } from '../shared/supporterValidation'
 import { SiteLink } from '../components/app-link'
 import { Action, Field, LoadState, MenuRow, Notice, Screen, Segments, ui } from '../components/native-ui'
 import { readAlertRegistration, registerPhoneAlerts, removePhoneAlerts, supportsPhoneAlerts } from '../lib/club-alerts'
@@ -26,6 +27,11 @@ export function SupporterAccountScreen({ openDeletion = false }: { openDeletion?
   const params = useLocalSearchParams<{ deletion?: string; preferences?: string }>()
   const session = useSupporterAccount()
   const [deleted, setDeleted] = useState(false)
+  if (useArchiveMode().mode === 'archive') return <Screen title="Supporter account" back="My NPL">
+    <Text style={ui.text}>Sign-in, registration and account updates are paused while the NPL archive is open.</Text>
+    <SiteLink path="/account-deletion" style={ui.link}>Account deletion guidance ›</SiteLink>
+    <SiteLink path="/contact-us" style={ui.link}>Contact NPL ›</SiteLink>
+  </Screen>
   if (session === undefined) return <Screen title="Supporter account" back="My NPL"><LoadState loading retry={() => undefined} /></Screen>
   if (!session) return <AuthForm deleted={deleted} deletionEntry={openDeletion || params.deletion === '1'} />
   return <Dashboard showDeletion={openDeletion || params.deletion === '1'} showPreferences={params.preferences === '1'} onDeleted={() => setDeleted(true)} />

@@ -1,10 +1,11 @@
+import { InningsTourTip } from '../components/fan-tour'
 import { useFocusEffect, useSegments, router } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import {
   formatDismissalDisplay, getInningsSides, hasBattingLine,
   hasBowlingLine, isDidNotBat, oversFieldToBalls, type InningsNumber,
-} from '../../../website/src/lib/cricket'
+} from '../shared/cricket'
 import { SiteLink } from '../components/app-link'
 import { MatchCard, matchName, shortTeamName } from '../components/match-card'
 import { MatchActions } from '../components/match-actions'
@@ -50,6 +51,10 @@ export function MatchCentreScreen({ id, initial }: { id: number; initial?: strin
   const first = live.data?.summaries.find(value => value.innings === 1)?.batting_team_id || data?.result?.batting_first_team_id || data?.home_team_id
   const innings = chosenInnings ?? (isLive && live.data?.current_innings === 2 ? 2 : 1)
   const sides = data ? getInningsSides(innings, first ?? null, data.home_team_id, data.away_team_id) : null
+  const inningsOptions = data ? [
+    teamName(first || data.home_team_id),
+    teamName(first === data.home_team_id ? data.away_team_id : data.home_team_id),
+  ].map((label, index) => ({ value: String(index + 1), label, accessibilityLabel: `Innings ${index + 1}, ${label}` })) : []
   const refresh = () => void Promise.all([match.refresh(), live.refresh(), clubs.refresh(), players.refresh()])
   const segmentControl = <Segments value={section} options={sections} onChange={setSection} />
   const actions = data ? <MatchActions match={data} teams={teams} /> : null
@@ -64,6 +69,7 @@ export function MatchCentreScreen({ id, initial }: { id: number; initial?: strin
         {segmentControl}
       </View>
     </View> : undefined}>
+    {!data && match.error ? <InningsTourTip id={id} unavailable /> : null}
     <LoadState loading={match.loading && !data} error={match.error} retry={refresh} />
     {data ? <>
       {!wide ? <>{section === 'overview' && data.venue && data.status !== 'scheduled' ? <Text style={ui.muted}>{data.venue}</Text> : null}{actions}</> : null}
@@ -72,10 +78,8 @@ export function MatchCentreScreen({ id, initial }: { id: number; initial?: strin
         : sides ? <>
           <View style={s.navigation}>
             <Text accessibilityRole="header" style={ui.heading}>Innings</Text>
-            <Segments value={String(innings)} options={[
-              { value: '1', label: teamName(first || data.home_team_id) },
-              { value: '2', label: teamName(first === data.home_team_id ? data.away_team_id : data.home_team_id) },
-            ]} onChange={value => setInnings(value === '1' ? 1 : 2)} />
+            {section === 'scorecard' ? <InningsTourTip id={id} selected={chosenInnings ? inningsOptions[chosenInnings - 1]?.label : undefined} /> : null}
+            <Segments value={String(innings)} options={inningsOptions} onChange={value => setInnings(value === '1' ? 1 : 2)} />
           </View>
           {section === 'scorecard' ? <>
             <Segments value={format} options={formats} onChange={setFormat} />
@@ -132,7 +136,7 @@ function BallLog({ data, innings, players, loading, error, retry }: {
   const events = useMemo(() => (data?.events || []).filter(ball => ball.innings === innings).sort((a, b) => b.sequence_number - a.sequence_number), [data, innings])
   return <>
     <LoadState loading={loading && !data} error={error} retry={retry} empty={data && !events.length ? 'No ball-by-ball updates are available for this innings.' : undefined} />
-    {events.slice(0, limit).map(ball => <View key={ball.id} style={[ui.panel, s.ball]}>
+    {events.slice(0, limit).map(ball => <View key={ball.id} accessible accessibilityLabel={[`Over ${ball.over_number}, ball ${ball.ball_number}`, ballSummary(ball, players), ball.commentary].filter(Boolean).join('. ')} style={[ui.panel, s.ball]}>
       <Text style={[ui.rowTitle, s.overs]}>{ball.over_number}.{ball.ball_number}</Text>
       <View style={s.fill}><Text style={ui.rowTitle}>{ballSummary(ball, players)}</Text>
         {ball.commentary ? <Text style={ui.muted}>{ball.commentary}</Text> : null}</View>
@@ -160,21 +164,21 @@ function MatchOverview({ match, clubs }: { match: MatchDetail; clubs: Club[] }) 
     {match.description ? <RichText content={match.description} basePath={path} /> : null}
     {match.result?.match_report ? <RichText content={match.result.match_report} basePath={path} /> : null}
     {match.result?.top_performers ? <View style={[ui.panel, ui.soft]}>
-      <Text style={ui.heading}>Top performers</Text>
+      <Text accessibilityRole="header" style={ui.heading}>Top performers</Text>
       {match.result.top_performers.split(';').map((text, index) => <Text key={index} style={ui.muted}>{text.trim()}</Text>)}
     </View> : null}
     <View style={ui.menu}>
-      <MenuRow title="Playing XIs and squads" onPress={() => setShowLineups(value => !value)} />
+      <MenuRow title="Playing XIs and squads" expanded={showLineups} onPress={() => setShowLineups(value => !value)} />
       <View style={ui.divider} />
       <ScorecardGalleryLink id={match.id} />
-      {!archive && match.status === 'completed' ? <><View style={ui.divider} /><MenuRow title="Fan player of the match" onPress={() => setShowVote(value => !value)} /></> : null}
+      {!archive && match.status === 'completed' ? <><View style={ui.divider} /><MenuRow title="Fan player of the match" expanded={showVote} onPress={() => setShowVote(value => !value)} /></> : null}
     </View>
     {showLineups ? <>
       <LoadState loading={(squad.loading && !squad.data) || (players.loading && !players.data)}
         error={squad.error || players.error} retry={() => void Promise.all([squad.refresh(), players.refresh()])}
         empty={squad.data && !squad.data.teams.some(team => team.players.length) ? 'No lineups have been published.' : undefined} />
       {players.data && squad.data?.teams.filter(team => team.players.length).map(team => <View key={team.team_id} style={ui.panel}>
-        <Text style={ui.heading}>{clubs.find(club => club.id === team.team_id)?.name || 'Team ' + team.team_id}</Text>
+        <Text accessibilityRole="header" style={ui.heading}>{clubs.find(club => club.id === team.team_id)?.name || 'Team ' + team.team_id}</Text>
         {team.players.slice().sort((a, b) => a.lineup_order - b.lineup_order).map(entry => {
           const player = playerMap.get(entry.player_id)
           const name = (player?.full_name || 'Player ' + entry.player_id) + (entry.is_captain ? ' (c)' : '') + (entry.is_wicketkeeper ? ' (wk)' : '')
@@ -219,7 +223,7 @@ function FanVote({ id, signedIn }: { id: number; signedIn: boolean }) {
   }
 
   return <View style={ui.panel}>
-    <Text style={ui.heading}>Fan player of the match</Text>
+    <Text accessibilityRole="header" style={ui.heading}>Fan player of the match</Text>
     <LoadState loading={loading} error={error} retry={() => { setError(''); setAttempt(value => value + 1) }} />
     {!loading && vote && !vote.eligible ? <Text style={ui.muted}>{vote.reason || 'Voting is closed.'}</Text> : null}
     {vote?.choices.map(choice => <View key={choice.player_id} style={ui.row}>
@@ -243,7 +247,7 @@ function MatchBroadcast({ id, signedIn }: { id: number; signedIn: boolean }) {
     finally { setBusy(false) }
   }
   return <View style={ui.panel}>
-    <Text style={ui.heading}>Watch match</Text>
+    <Text accessibilityRole="header" style={ui.heading}>Watch match</Text>
     {signedIn && stream ? <NativeMedia source={stream.stream_url} label={stream.stream_label} /> :
       <Action label={signedIn ? 'Load broadcast' : 'Sign in to watch'} onPress={() => void open()} busy={busy} />}
     {error ? <Notice error>{error}</Notice> : null}

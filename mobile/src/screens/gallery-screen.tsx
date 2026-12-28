@@ -8,6 +8,7 @@ import { RichText } from '../components/rich-text'
 import { BackLink } from '../components/team-ui'
 import { usePagedPublic } from '../lib/use-paged-public'
 import { usePublic, type Page } from '../lib/public-resource'
+import { PublicShare } from '../components/public-share'
 import { colors } from '../theme'
 
 type Media = {
@@ -44,6 +45,7 @@ export function GalleryScreen({ initial, item, matchId }: { initial: 'image' | '
       : <ScrollView minimumZoomScale={1} maximumZoomScale={3} centerContent style={styles.zoom}>
         <MediaImage source={selected.file_url} label={selected.title} fit="contain" aspect={1.2} />
       </ScrollView>}
+    <PublicShare title={selected.title} target={{ kind: selected.media_type, file: selected.file_url }} />
     <RichText content={selected.description} basePath="/gallery" />
   </Screen>
 

@@ -1,3 +1,4 @@
+import { useArchiveMode } from '../lib/archive-mode'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { SiteLink } from '../components/app-link'
@@ -13,6 +14,7 @@ type About = {
 }
 
 export function InformationScreen({ slug, title }: { slug: string; title: string }) {
+  const archive = useArchiveMode().mode === 'archive'
   const isAbout = slug === 'about-us'
   const page = usePublic<Page>('/site-pages/' + encodeURIComponent(slug))
   const about = usePublic<About>(isAbout ? '/about' : null)
@@ -39,7 +41,9 @@ export function InformationScreen({ slug, title }: { slug: string; title: string
         {item.heading ? <Text accessibilityRole="header" style={ui.heading}>{item.heading}</Text> : null}
         <RichText content={item.body_html} basePath={'/' + slug} />
       </View>)}
-    {slug === 'account-deletion' || slug === 'support' ? <SiteLink path="/my-npl#delete-account-heading" style={ui.link}>Open supporter account ›</SiteLink> : null}
+    {slug === 'account-deletion' || slug === 'support' ? archive
+      ? <SiteLink path="/contact-us" style={ui.link}>Contact NPL for account help ›</SiteLink>
+      : <SiteLink path="/my-npl#delete-account-heading" style={ui.link}>Open supporter account ›</SiteLink> : null}
   </Screen>
 }
 
@@ -51,6 +55,7 @@ export function ContactScreen() {
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  const archive = useArchiveMode().mode === 'archive'
   const about = usePublic<About>('/about')
   async function send() {
     if (busy) return
@@ -79,6 +84,10 @@ export function ContactScreen() {
     } finally { clearTimeout(timer); setBusy(false) }
   }
   return <Screen title="Contact NPL" back="My NPL">
+    {archive ? <>
+      <Text style={ui.text}>The contact form is paused. You can still contact NPL directly.</Text>
+      <LoadState loading={about.loading && !about.data} error={about.error} retry={() => void about.refresh()} />
+    </> : <>
     {sent ? <Notice>Your message has been sent.</Notice> : null}
     {error ? <Notice error>{error}</Notice> : null}
     <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoComplete="name" maxLength={255} editable={!busy} />
@@ -86,6 +95,7 @@ export function ContactScreen() {
     <Field label="Subject" value={subject} onChangeText={setSubject} placeholder="What can we help with?" maxLength={160} editable={!busy} />
     <Field label="Message" value={message} onChangeText={setMessage} placeholder="Write your message" multiline maxLength={4800} editable={!busy} />
     <Action label="Send message" onPress={() => void send()} busy={busy} />
+    </>}
     <View style={ui.row}><SiteLink path="/privacy" style={ui.link}>Privacy Policy</SiteLink><SiteLink path="/support" style={ui.link}>Account help</SiteLink></View>
     {about.data?.physical_address ? <Text selectable style={ui.muted}>{about.data.physical_address}</Text> : null}
     {about.data?.contacts.emails.map(emailAddress => <Text selectable key={emailAddress} style={ui.muted}>{emailAddress}</Text>)}
