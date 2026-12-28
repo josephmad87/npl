@@ -1,0 +1,382 @@
+name: NPL iOS 1.1.0 (10)
+on:
+  push:
+    branches: [codex/npl-ios-1.1.0-actions]
+    paths: [.github/workflows/npl-ios-110-10.yml]
+permissions:
+  contents: read
+concurrency:
+  group: npl-ios-110-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  apple:
+    if: github.repository == 'josephmad87/npl'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [device, simulator]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      EXPO_PUBLIC_NPL_ARCHIVE_ONLY: "true"
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "true"
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1562d1e04a631001f88130186b0d87f4407d2ee4
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Reserve native side navigation space across all five tabs and increment only the iOS build
+        run: |
+          git apply - <<'PATCH'
+          --- a/mobile/app.json
+          +++ b/mobile/app.json
+          @@ -15,7 +15,7 @@
+                 "infoPlist": {
+                   "ITSAppUsesNonExemptEncryption": false
+                 },
+          -      "buildNumber": "9"
+          +      "buildNumber": "10"
+               },
+               "android": {
+                 "adaptiveIcon": {
+          --- a/mobile/src/components/app-header.tsx
+          +++ b/mobile/src/components/app-header.tsx
+          @@ -11,11 +11,11 @@
+             const insets = useSafeAreaInsets()
+             const archive = useArchiveMode()
+             const { width, fontScale } = useWindowDimensions()
+          -  const compact = width - 223 < 130 * fontScale
+          +  const compact = width - insets.left - insets.right - 223 < 130 * fontScale
+             const archiveDate = archive.capturedAt?.slice(0, 10)
+             // A deep link into My NPL may not mount a public feed first.
+             useEffect(() => { void refreshArchiveMode().catch(() => undefined) }, [])
+          -  return <View style={[s.shell, { paddingTop: insets.top }]}>
+          +  return <View style={[s.shell, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+               <View style={s.row}>
+                 <Pressable accessibilityRole="button" accessibilityLabel="NPL Zimbabwe home" onPress={() => router.navigate('/home')} style={({ pressed }) => [s.brand, pressed && s.pressed]}>
+                   <Image source={require('../../assets/npl-wordmark.png')} accessible={false} style={[s.logo, compact && s.largeLogo]} />
+          --- a/mobile/src/components/tab-stack.tsx
+          +++ b/mobile/src/components/tab-stack.tsx
+          @@ -1,5 +1,9 @@
+           import { Stack } from 'expo-router'
+          +import { SafeAreaView } from 'react-native-safe-area-context'
+ 
+           export default function TabStack() {
+          -  return <Stack screenOptions={{ headerShown: false }} />
+          +  // Native tabs can move to the side. Leave vertical insets to the header and scroll views.
+          +  return <SafeAreaView edges={['left', 'right']} style={{ flex: 1 }}>
+          +    <Stack screenOptions={{ headerShown: false }} />
+          +  </SafeAreaView>
+           }
+          --- a/mobile/src/app/(tabs)/account/_layout.tsx
+          +++ b/mobile/src/app/(tabs)/account/_layout.tsx
+          @@ -1,2 +1 @@
+          -import { Stack } from 'expo-router'
+          -export default function AccountStack() { return <Stack screenOptions={{ headerShown: false }} /> }
+          +export { default } from '../../../components/tab-stack'
+          PATCH
+          test "$(git hash-object 'app.json')" = e9e8226087a4435b93c77e48e4341efc59a8b457
+          test "$(git hash-object 'src/components/app-header.tsx')" = a0b71f7aaa7d3375f6b3e852494960f6a10b60e1
+          test "$(git hash-object 'src/components/tab-stack.tsx')" = 8245b8c753911229385d7cf7d6b032dd00e0ac93
+          test "$(git hash-object 'src/app/(tabs)/account/_layout.tsx')" = 5c3a563aaf30691a17991d766e61a7de583c7b96
+      - name: Check release source, toolchain and archive mode
+        run: |
+          test "$(git rev-parse HEAD)" = 1562d1e04a631001f88130186b0d87f4407d2ee4
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = 27.2
+          df -h .
+          npm ci --no-fund --no-audit
+          npm test
+          node scripts/check-teams.cjs
+          npm run typecheck
+          npx --no-install expo lint --no-cache
+      - name: Generate native iOS project
+        run: |
+          npx --no-install expo prebuild --platform ios --no-install
+          cd ios
+          pod install --silent
+          project=$(find . -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          scheme=$(basename "$project" .xcodeproj)
+          test -d "$scheme.xcworkspace"
+          echo "SCHEME=$scheme" >> "$GITHUB_ENV"
+      - name: Compile Release
+        run: |
+          args=(-workspace "ios/$SCHEME.xcworkspace" -scheme "$SCHEME" -configuration Release -derivedDataPath "$RUNNER_TEMP/Derived" -jobs 3 -quiet)
+          if [[ '${{ matrix.target }}' == device ]]; then
+            xcodebuild "${args[@]}" -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/NPL.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+          else
+            xcodebuild "${args[@]}" -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build
+          fi
+      - name: Verify iOS 27 archive and protect it for private signing
+        if: matrix.target == 'device'
+        run: |
+          cd "$RUNNER_TEMP"
+          app=$(find NPL.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
+          test -s "$app/main.jsbundle"
+          test -s "$app/Assets.car"
+          python3 - "$app" <<'PY'
+          import pathlib, plistlib, sys
+          app=pathlib.Path(sys.argv[1])
+          with (app/'Info.plist').open('rb') as f: p=plistlib.load(f)
+          fields=dict(CFBundleIdentifier='zw.co.npl.mobile', CFBundleShortVersionString='1.1.0',
+              CFBundleVersion='10', DTSDKName='iphoneos27.2', DTPlatformName='iphoneos')
+          for k,v in fields.items():
+              print(k, p.get(k))
+              assert p[k]==v, k
+          print('MinimumOSVersion',p['MinimumOSVersion'], 'Xcode',p['DTXcode'])
+          assert int(p['MinimumOSVersion'].split('.')[0]) >= 15
+          assert p.get('UIApplicationSceneManifest'), 'Scene manifest missing'
+          assert (app/p['CFBundleExecutable']).is_file()
+          print('Privacy manifests',len(list(app.rglob('PrivacyInfo.xcprivacy'))))
+          PY
+          cp "$GITHUB_WORKSPACE/mobile/ios/$SCHEME/$SCHEME.entitlements" NPL.xcarchive/NPL.entitlements
+          ditto -c -k --keepParent NPL.xcarchive NPL.zip
+          shasum -a 256 NPL.zip
+          cat > delivery.crt <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEPzCCAqegAwIBAgIUC2dztWOOdGaPph60w5A9QQ0JhTgwDQYJKoZIhvcNAQEL
+          BQAwLzEtMCsGA1UEAwwkTlBMIGlPUyAxLjEuMCBwcml2YXRlIGJ1aWxkIGRlbGl2
+          ZXJ5MB4XDTI2MTIyODE0MjIxOVoXDTI3MDEyNzE0MjIxOVowLzEtMCsGA1UEAwwk
+          TlBMIGlPUyAxLjEuMCBwcml2YXRlIGJ1aWxkIGRlbGl2ZXJ5MIIBojANBgkqhkiG
+          9w0BAQEFAAOCAY8AMIIBigKCAYEAyNoIm84Br0hNWqacrJt+iplOpSewoar20pWR
+          9CRXhU+NqUAFCj8BbPeOzDBR5OrIajsQRvTSn47WJtsRn8GxdsGf1JLvels4p8zq
+          II1d4hYk5ToO/kKhsCMqsrS/usbwwsOQZz2cUWUr4k0wkGr9ayj8vLPP7VS9vkrf
+          yCz/eN5ja4xhvlPshd0cGuBsejEthQS4lKfHcorxNpWIJur3hPYjbmg/apnGynJ7
+          9iAwGa/YMAV5mLlx9iXaJexJXjyx22sEJTK54Gt52OWVcEn3cjm0NFzZoBnc6fjz
+          yZz0QmmPjYcFQwagfiX8DMfRXCg7SxJuZqyrZBuUWbkLEOa+5DZHidCjX3EYrLeT
+          m2MCqb25SN4ckOY7wgd7kQZtxwfehDIn+7/ZysftbsOnL3BPCr7dKxkAVSRXSsHG
+          MLJg9faGuTsFM3742cDj2A65oHcFC5iUCQonv+ehJj+ENSYXtW8xsoXr1pv2I+i5
+          AQkqjKZi4lUQcySyXOUug0ux2Ym1AgMBAAGjUzBRMB0GA1UdDgQWBBSIBFZamcne
+          ZESfABcWXqbjn070JjAfBgNVHSMEGDAWgBSIBFZamcneZESfABcWXqbjn070JjAP
+          BgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQCBzn5F0Mz++WyAV4kF
+          k7NsFy1od7a4mg03L8KdMyR9deIhKpvADBEJLVZHUKV+X2QeEKnWlst28RmedVGD
+          RZZP9vRd7SWn2dRunJrAQaYPBUzk/JLprdiApUKDFD2gbzcXy9U2UgmPrdYGPwyU
+          zTp4XLfyo9ub0jjE5iQ9N+ARsFBzepbpgY3qTL+ohIzI/fQ4Z0CDdQKy5+Nt5gI7
+          sMvRGTu9NR7EuR4pKXoerfJ8bYVovo2fgDXUJnikgRmWcGgPG0JbB1Rc8O9g2/IQ
+          m3BMdw2HAEn+zKFH5BHsfktkd0u9Tfn6tYJOsT8AGV71YLpcBR6L8UkmktO07DRP
+          /h2AITMs2aZfz4WXZL1g+0AJpicabXzGmP9eftSS5NzDip2PiO4R2RIbQfC4WNhd
+          lVIIKZvJK9pxv2Yh4ijjySbBU5VFfNpI3+hvxj3D3IeaeAjyIVGEakqmwC5hcFHs
+          6kxdA2d0Sy8ZSiibRnAa9SWAsdcb9FrxOe2qAN8ye0ca/1g=
+          -----END CERTIFICATE-----
+          CERT
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes256 -outform DER -in NPL.zip -out NPL-1.1.0-10.cms delivery.crt
+          shasum -a 256 NPL-1.1.0-10.cms
+      - uses: actions/upload-artifact@v7
+        if: matrix.target == 'device'
+        with:
+          name: NPL-1.1.0-10-encrypted-unsigned-archive
+          path: ${{ runner.temp }}/NPL-1.1.0-10.cms
+          if-no-files-found: error
+          retention-days: 10
+          compression-level: 0
+
+      - name: Package the unsigned simulator app for UI tests
+        if: matrix.target == 'simulator'
+        run: |
+          app=$(find "$RUNNER_TEMP/Derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          test -s "$app/main.jsbundle"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 10
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/NPL-Simulator.zip"
+          shasum -a 256 "$RUNNER_TEMP/NPL-Simulator.zip"
+      - uses: actions/upload-artifact@v7
+        if: matrix.target == 'simulator'
+        with:
+          name: NPL-1.1.0-10-simulator
+          path: ${{ runner.temp }}/NPL-Simulator.zip
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  walkthrough:
+    needs: apple
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [duo, phone, tablet]
+    runs-on: xcode-27
+    timeout-minutes: 22
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: NPL-1.1.0-10-simulator
+      - name: Install the verified simulator app and open its archive
+        run: |
+          set -euo pipefail
+          ditto -x -k NPL-Simulator.zip .
+          app=$(find . -maxdepth 1 -name '*.app' -print -quit)
+          test -s "$app/main.jsbundle"
+          work=$(mktemp -d)
+          xcrun simctl list devices available -j > "$work/devices.json"
+          select_device() {
+            node - "$work/devices.json" "$1" <<'NODE'
+          const devices = Object.entries(require(process.argv[2]).devices)
+            .filter(([key]) => key.includes('.iOS-27-2'))
+            .flatMap(([, items]) => items.filter(item => item.isAvailable && item.state === 'Shutdown'))
+          const targets = {
+            phone: [/^iPhone 18 Pro$/, /^iPhone 18 Pro Max$/, /^iPhone (17|18).*Max$/, /^iPhone (17|18)/],
+            duo: [/^iPhone Duo/],
+            tablet: [/^iPad Pro 13-inch \(M5\)/, /^iPad .*13-inch/, /^iPad/]
+          }
+          for (const pattern of targets[process.argv[3]]) {
+            const target = devices.find(item => pattern.test(item.name))
+            if (target) { console.error(target.name); console.log(target.udid); break }
+          }
+          NODE
+          }
+          device=$(select_device "$TARGET")
+          test -n "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" zw.co.npl.mobile > "$work/started"
+          cat "$work/started"
+          sleep 12
+          mkdir -p screens
+          xcrun simctl io "$device" screenshot --type=jpeg "screens/$TARGET-launch.jpg"
+          sips -g pixelWidth -g pixelHeight "screens/$TARGET-launch.jpg"
+      - name: Test the guided tour in the app and capture both iPhone Duo displays
+        run: |
+          bash -s -- "$DEVICE" "$PWD/screens" "$TARGET" <<'UITEST'
+          #!/bin/bash
+          # Freshly installed NPL simulator app. Only a separate UI test runner is built.
+          set -euo pipefail
+          id=${1:?UDID}
+          mkdir -p "${2:?output directory}"
+          out=$(cd "$2" && pwd)
+          kind=${3:?phone, tablet or duo}
+          case $kind in phone|tablet|duo) ;; *) exit 2 ;; esac
+          xcrun simctl get_app_container "$id" zw.co.npl.mobile app
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          work=$(mktemp -d)
+          cd "$work"
+          mkdir Host Tests
+          cat > project.yml <<'YML'
+          name: Capture
+          options:
+            deploymentTarget:
+              iOS: "27.2"
+          settings:
+            GENERATE_INFOPLIST_FILE: 'YES'
+            SWIFT_VERSION: '5.0'
+            IPHONEOS_DEPLOYMENT_TARGET: '27.2'
+            TARGETED_DEVICE_FAMILY: '1,2'
+          targets:
+            Host:
+              type: application
+              platform: iOS
+              sources: [Host]
+              settings:
+                PRODUCT_BUNDLE_IDENTIFIER: zw.co.npl.screens.host
+              scheme:
+                testTargets: [TourTests]
+            TourTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                PRODUCT_BUNDLE_IDENTIFIER: zw.co.npl.screens.tests
+                TEST_TARGET_NAME: Host
+              dependencies:
+                - target: Host
+          YML
+          echo 'import UIKit
+          @main class Host: UIResponder, UIApplicationDelegate {}' > Host/Host.swift
+          cat > Tests/Tour.swift <<'SWIFT'
+          import XCTest
+          import UIKit
+
+          final class Tour: XCTestCase {
+              @MainActor func testArchive() throws {
+                  continueAfterFailure = false
+                  let app = XCUIApplication(bundleIdentifier: "zw.co.npl.mobile")
+                  app.launch()
+                  let kind = "DEVICE_KIND"
+                  func button(_ name: String) -> XCUIElement {
+                      let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+                      XCTAssertTrue(b.waitForExistence(timeout: 45), "Missing " + name)
+                      return b
+                  }
+                  func capture(_ name: String, _ button: XCUIElement) throws {
+                      func save(_ device: String) throws {
+                          Thread.sleep(forTimeInterval: 1.5)
+                          XCTAssertEqual(app.state, .runningForeground)
+                          XCTAssertFalse(app.alerts.firstMatch.exists)
+                          XCTAssertTrue(button.isHittable)
+                          let img = XCUIScreen.main.screenshot().image
+                          let data = try XCTUnwrap(img.jpegData(compressionQuality: 1))
+                          let a = XCTAttachment(data: data, uniformTypeIdentifier: "public.jpeg")
+                          a.name = "npl-" + device + "-" + name
+                          a.lifetime = .keepAlways
+                          add(a)
+                      }
+                      if kind == "duo" {
+                          let hinge = try XCTUnwrap(XCUIDevice.shared.hinge)
+                          hinge.angle = 0
+                          try save("duo-outer")
+                          hinge.angle = .pi
+                          try save("duo-inner")
+                          hinge.angle = 0
+                          Thread.sleep(forTimeInterval: 1)
+                      } else { try save(kind) }
+                  }
+                  let start = button("Open scorecard")
+                  try capture("welcome", start)
+                  start.tap()
+                  let next = button("Next · My NPL")
+                  XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Read the scorecard")).firstMatch.waitForExistence(timeout: 15))
+                  try capture("scorecard", next)
+                  next.tap()
+                  try capture("my-npl", button("Browse teams"))
+              }
+          }
+          SWIFT
+          sed -i '' "s/DEVICE_KIND/$kind/" Tests/Tour.swift
+          xcodegen generate
+          status=0
+          xcodebuild test -scheme Host -project Capture.xcodeproj \
+              -destination "platform=iOS Simulator,id=$id" -parallel-testing-enabled NO \
+              -derivedDataPath "$work/Build" -resultBundlePath "$work/Tour.xcresult" \
+              -quiet || status=$?
+          xcrun xcresulttool export attachments --path Tour.xcresult --output-path shots
+          node - "$out" "$kind" <<'NODE'
+          const fs = require("fs"), read = require("child_process").execFileSync
+          const [out, kind] = process.argv.slice(2)
+          const expect = new Set()
+          for (const d of kind === "duo" ? ["duo-inner","duo-outer"] : [kind])
+            for (const n of ["welcome","scorecard","my-npl"]) expect.add(d+"-"+n)
+          for (const a of require("./shots/manifest.json").flatMap(t => t.attachments)) {
+            const name = [...expect].find(n => a.suggestedHumanReadableName.includes("npl-"+n))
+            if (!name) continue
+            const file = "shots/"+a.exportedFileName
+            const info = read("sips",["-g","pixelWidth","-g","pixelHeight","-g","hasAlpha",file],"utf8")
+            const size = [...info.matchAll(/pixel(?:Width|Height): (\d+)/g)].map(m=>m[1]).join("x")
+            console.log(name,size)
+            if (!info.includes("hasAlpha: no") || kind === "duo" &&
+                size !== (name.includes("inner") ? "2007x2853" : "1398x2034")) continue
+            fs.copyFileSync(file,out+"/"+name+".jpg")
+            expect.delete(name)
+          }
+          if (expect.size) throw new Error("Missing or invalid images: "+[...expect].join(", "))
+          NODE
+          exit "$status"
+          UITEST
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: NPL-1.1.0-10-${{ matrix.target }}-screens
+          path: screens
+          if-no-files-found: warn
+          retention-days: 10
