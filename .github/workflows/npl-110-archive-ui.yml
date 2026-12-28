@@ -202,7 +202,7 @@ jobs:
             const name = [...expect,...optional].find(n => [a.suggestedHumanReadableName, a.name].some(x=>x?.includes("npl-"+n)))
             if (!name) continue
             const file = "shots/"+a.exportedFileName
-            const info = read("sips",["-g","pixelWidth","-g","pixelHeight","-g","hasAlpha",file],"utf8")
+            const info = read("sips",["-g","pixelWidth","-g","pixelHeight","-g","hasAlpha",file],{encoding:"utf8"})
             const size = [...info.matchAll(/pixel(?:Width|Height): (\d+)/g)].map(m=>m[1]).join("x")
             console.log(name,size)
             if (!info.includes("hasAlpha: no") || kind === "duo" &&
